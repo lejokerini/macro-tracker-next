@@ -175,3 +175,33 @@ create policy "app states owner select" on public.app_states for select using (a
 create policy "app states owner insert" on public.app_states for insert with check (auth.uid() = user_id);
 create policy "app states owner update" on public.app_states for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "app states owner delete" on public.app_states for delete using (auth.uid() = user_id);
+
+-- V25 — liaison avec openGym (suivi muscu) : openGym lit le résumé nutrition du jour
+-- (calories, protéines, glucides, lipides, objectifs) avec un jeton en lecture seule.
+-- Seules les empreintes (sha-256) des jetons et des codes sont gardées. Aucune règle
+-- d'accès n'est donnée au navigateur : tout passe par les routes /api/v1/integration/*
+-- avec la clé secrète (SUPABASE_SERVICE_ROLE_KEY).
+create table if not exists public.integration_tokens (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  token_hash text not null unique,
+  scopes text[] not null default '{summary:read}',
+  app text not null default 'opengym',
+  label text,
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz,
+  revoked_at timestamptz
+);
+create index if not exists integration_tokens_user on public.integration_tokens(user_id);
+
+create table if not exists public.integration_pair_codes (
+  code_hash text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  scopes text[] not null default '{summary:read}',
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+alter table public.integration_tokens enable row level security;
+alter table public.integration_pair_codes enable row level security;

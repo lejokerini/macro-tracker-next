@@ -197,6 +197,19 @@ L'app fonctionne sans compte (données dans le navigateur). Pour activer les com
 
 En local, mets les mêmes variables dans `.env.local` (ce fichier n'est jamais envoyé sur GitHub).
 
+## Liaison avec openGym (suivi muscu)
+
+openGym peut lire les totaux du jour de Macrolens (calories, protéines, glucides, lipides, objectifs, nombre de repas riches en protéines), jamais le détail des repas. Macrolens sert le format `opennutrition.summary.v1` attendu par openGym.
+
+Pour l'activer (en plus de la sauvegarde cloud ci-dessus) :
+
+1. Dans Supabase → **SQL Editor**, exécute de nouveau `supabase/schema.sql` (la partie V25 crée les tables `integration_tokens` et `integration_pair_codes`).
+2. Vérifie que `SUPABASE_SERVICE_ROLE_KEY` est bien dans Vercel : les jetons passent uniquement par le serveur.
+3. Pour la version web d'openGym, ajoute dans Vercel `INTEGRATION_ORIGINS` = l'adresse d'openGym (par exemple `https://gym.mondomaine.fr`, plusieurs adresses séparées par des virgules). Les applis téléphone d'openGym n'en ont pas besoin.
+4. Le client va dans **Mon compte → Relier openGym**, crée un code (10 minutes, une seule fois) ou un jeton, et le saisit dans openGym : **Réglages → Intégrations → openNutrition**, avec l'adresse de Macrolens.
+
+Routes : `POST /api/v1/integration/pair/redeem` (code → jeton `on_…`), `GET /api/v1/integration/summary?from=AAAA-MM-JJ&to=AAAA-MM-JJ` (jeton en `Authorization: Bearer`), et pour l'utilisateur connecté `POST /api/v1/integration/pair/code` et `GET|POST|DELETE /api/v1/integration/tokens`. Seules les empreintes des jetons et des codes sont gardées en base, et l'utilisateur peut couper chaque liaison.
+
 ## Protection de l'analyse photo
 
 La limite intégrée (`lib/rate-limit.ts`) est gardée en mémoire par chaque instance du serveur : elle arrête les abus simples, mais deux instances Vercel ne partagent pas leur compteur. Pour une limite stricte :
