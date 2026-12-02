@@ -25,6 +25,24 @@ export const MUSCLES: Record<Muscle, string> = {
   avantbras: "Avant-bras", abdos: "Abdos", lombaires: "Lombaires", fessiers: "Fessiers", quadriceps: "Quadriceps",
   ischios: "Ischios", adducteurs: "Adducteurs", mollets: "Mollets",
 };
+/** À quoi sert chaque muscle, en une phrase simple (affiché sous le schéma du corps). */
+export const MUSCLE_ROLE: Record<Muscle, string> = {
+  pecs: "rapprochent les bras devant toi et poussent vers l'avant",
+  dos: "tirent les bras vers le corps et vers le bas (grand dorsal, rhomboïdes)",
+  trapezes: "haussent, serrent et stabilisent les omoplates",
+  epaules: "lèvent le bras devant, sur le côté ou en arrière (deltoïdes)",
+  biceps: "plient le coude et tournent la paume vers le haut",
+  triceps: "tendent le coude, ils travaillent dans toutes les poussées",
+  avantbras: "serrent la prise et stabilisent le poignet",
+  abdos: "gainent le tronc, protègent le dos et enroulent la colonne",
+  lombaires: "gardent le dos droit et redressent le buste",
+  fessiers: "tendent la hanche (se relever, pousser le bassin vers l'avant)",
+  quadriceps: "tendent le genou, moteur principal pour se relever",
+  ischios: "plient le genou et aident les fessiers à tendre la hanche",
+  adducteurs: "rapprochent les cuisses et stabilisent la hanche en bas du squat",
+  mollets: "montent sur la pointe des pieds et stabilisent la cheville",
+};
+
 export const MUSCLE_ORDER = Object.keys(MUSCLES) as Muscle[];
 
 export const EQUIPMENTS: Record<Equipment, string> = {
@@ -129,19 +147,33 @@ export const EXERCISES: Exercise[] = [
 
 export const EXERCISE_BY_ID: Record<string, Exercise> = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
 
-export type TemplateItem = { exId: string; sets: number; reps: number; rest: number };
+/** reps = bas de la fourchette visée ; repsMax (facultatif) = haut de la fourchette (double progression). */
+export type TemplateItem = { exId: string; sets: number; reps: number; repsMax?: number; rest: number };
 export type Template = { id: string; name: string; note?: string; items: TemplateItem[] };
 
-const t = (exId: string, sets: number, reps: number, rest = 90): TemplateItem => ({ exId, sets, reps, rest });
+const t = (exId: string, sets: number, reps: number | [number, number], rest = 90): TemplateItem =>
+  Array.isArray(reps) ? { exId, sets, reps: reps[0], repsMax: reps[1], rest } : { exId, sets, reps, rest };
 
-/** Séances de départ. Chacun peut les copier, les modifier ou enregistrer les siennes. */
+/**
+ * Séances de départ. Les gros mouvements ont un nombre de reps fixe (on monte la charge dès que
+ * toutes les séries sont réussies), les autres une fourchette (on gagne des reps, puis de la charge).
+ */
 export const BUILTIN_TEMPLATES: Template[] = [
-  { id: "fb-a", name: "Full body A", note: "3 fois par semaine en alternant A et B, idéal pour débuter.", items: [t("squat", 3, 8, 150), t("dc-barre", 3, 8, 150), t("rowing-barre", 3, 10, 120), t("elev-laterales", 2, 15, 60), t("planche", 3, 40, 60)] },
-  { id: "fb-b", name: "Full body B", note: "À alterner avec Full body A.", items: [t("sdt-roumain", 3, 8, 150), t("dm-halteres", 3, 10, 120), t("tirage-vertical", 3, 10, 120), t("fentes", 2, 12, 90), t("curl-halteres", 2, 12, 60)] },
-  { id: "haut", name: "Haut du corps", note: "4 séances par semaine avec Bas du corps.", items: [t("dc-barre", 4, 6, 150), t("rowing-barre", 4, 8, 120), t("di-halteres", 3, 10, 90), t("tirage-vertical", 3, 10, 90), t("elev-laterales", 3, 15, 60), t("extension-poulie", 2, 12, 60), t("curl-halteres", 2, 12, 60)] },
-  { id: "bas", name: "Bas du corps", items: [t("squat", 4, 6, 180), t("sdt-roumain", 3, 8, 150), t("presse", 3, 12, 120), t("leg-curl", 3, 12, 90), t("mollets-debout", 3, 15, 60), t("releve-jambes", 3, 12, 60)] },
-  { id: "push", name: "Push (poussée)", note: "Push, pull et jambes : 3 à 6 séances par semaine.", items: [t("dc-barre", 4, 8, 150), t("dm-halteres", 3, 10, 120), t("di-halteres", 3, 10, 90), t("elev-laterales", 3, 15, 60), t("extension-poulie", 3, 12, 60)] },
-  { id: "pull", name: "Pull (tirage)", items: [t("traction", 4, 8, 150), t("rowing-haltere", 3, 10, 90), t("tirage-horizontal", 3, 12, 90), t("face-pull", 3, 15, 60), t("curl-barre", 3, 10, 60)] },
-  { id: "legs", name: "Jambes", items: [t("squat", 4, 8, 180), t("sdt-roumain", 3, 10, 150), t("bulgare", 3, 10, 90), t("leg-curl", 3, 12, 90), t("mollets-assis", 3, 15, 60)] },
-  { id: "maison", name: "Maison sans matériel", note: "En circuit si tu veux : enchaîne et repose-toi à la fin du tour.", items: [t("pompes", 3, 12, 60), t("squat-pdc", 3, 20, 60), t("rowing-inverse", 3, 10, 60), t("fentes", 3, 12, 60), t("planche", 3, 45, 45)] },
+  { id: "fb-a", name: "Full body A", note: "À alterner avec Full body B, 3 fois par semaine. Idéal pour débuter.", items: [t("squat", 3, 5, 150), t("dc-barre", 3, 5, 150), t("rowing-barre", 3, [8, 12], 120), t("elev-laterales", 2, [12, 15], 60), t("planche", 3, 40, 60)] },
+  { id: "fb-b", name: "Full body B", note: "À alterner avec Full body A.", items: [t("sdt", 3, 5, 180), t("dm-barre", 3, 5, 150), t("tirage-vertical", 3, [8, 12], 120), t("fentes", 2, [10, 12], 90), t("curl-halteres", 2, [10, 15], 60)] },
+  { id: "haut", name: "Haut du corps", note: "4 séances par semaine avec Bas du corps.", items: [t("dc-barre", 4, 6, 150), t("rowing-barre", 4, [6, 10], 120), t("di-halteres", 3, [8, 12], 90), t("tirage-vertical", 3, [8, 12], 90), t("elev-laterales", 3, [12, 15], 60), t("extension-poulie", 2, [10, 15], 60), t("curl-halteres", 2, [10, 15], 60)] },
+  { id: "bas", name: "Bas du corps", items: [t("squat", 4, 6, 180), t("sdt-roumain", 3, [8, 10], 150), t("presse", 3, [10, 15], 120), t("leg-curl", 3, [10, 15], 90), t("mollets-debout", 3, [12, 20], 60), t("releve-jambes", 3, [10, 15], 60)] },
+  { id: "push", name: "Push (poussée)", note: "Push, pull et jambes : 3 à 6 séances par semaine.", items: [t("dc-barre", 4, 6, 150), t("dm-halteres", 3, [8, 12], 120), t("di-halteres", 3, [8, 12], 90), t("elev-laterales", 3, [12, 15], 60), t("extension-poulie", 3, [10, 15], 60)] },
+  { id: "pull", name: "Pull (tirage)", items: [t("traction", 4, [6, 10], 150), t("rowing-haltere", 3, [8, 12], 90), t("tirage-horizontal", 3, [10, 12], 90), t("face-pull", 3, [12, 15], 60), t("curl-barre", 3, [8, 12], 60)] },
+  { id: "legs", name: "Jambes", items: [t("squat", 4, 6, 180), t("sdt-roumain", 3, [8, 10], 150), t("bulgare", 3, [8, 12], 90), t("leg-curl", 3, [10, 15], 90), t("mollets-assis", 3, [12, 20], 60)] },
+  { id: "maison", name: "Maison sans matériel", note: "En circuit si tu veux : enchaîne et repose-toi à la fin du tour.", items: [t("pompes", 3, [10, 20], 60), t("squat-pdc", 3, [15, 25], 60), t("rowing-inverse", 3, [8, 15], 60), t("fentes", 3, [10, 15], 60), t("planche", 3, 45, 45)] },
+];
+
+/** Un programme enchaîne des séances dans l'ordre, la suivante est proposée automatiquement. */
+export type Program = { id: string; name: string; perWeek: string; note?: string; templateIds: string[] };
+export const BUILTIN_PROGRAMS: Program[] = [
+  { id: "p-fb", name: "Débuter en full body", perWeek: "3 séances par semaine", note: "Un jour sur deux, en alternant A et B.", templateIds: ["fb-a", "fb-b"] },
+  { id: "p-hb", name: "Haut / Bas", perWeek: "4 séances par semaine", note: "Par exemple lundi, mardi, jeudi, vendredi.", templateIds: ["haut", "bas"] },
+  { id: "p-ppl", name: "Push Pull Jambes", perWeek: "3 à 6 séances par semaine", note: "Une fois ou deux le cycle par semaine.", templateIds: ["push", "pull", "legs"] },
+  { id: "p-maison", name: "À la maison", perWeek: "3 séances par semaine", templateIds: ["maison"] },
 ];

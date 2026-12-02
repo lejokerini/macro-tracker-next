@@ -6,14 +6,16 @@ import styles from "@/app/clinique/clinique.module.css";
 import { CLINIC_EXERCISES, CLINIC_SOURCES, EQUIPMENT, STATIONS, ZONES, type Evidence, type Levels, type Zone } from "@/data/clinique";
 import { advance, buildCircuit, formatClock, nextEffort, type Segment } from "@/lib/circuit";
 import { parseDecimal, scoreSppb } from "@/lib/sppb";
+import { FLOWS, POSE_BY_ID, POSES, YOGA_RULES, YOGA_SOURCES, YOGA_ZONES, type Flow, type YogaZone } from "@/data/clinique-yoga";
+import { buildFlow, flowAt, flowSeconds, stepStart } from "@/lib/yoga-flow";
 
 // Coach Clinique : séance circuit, chrono, exercices sourcés, test SPPB et sécurité,
 // pour les séances en clinique psychiatrique. Fonctionne hors ligne une fois ouvert.
 // Les réglages restent sur le téléphone (clés « cc2. », les mêmes que l'ancienne appli) ;
 // aucune donnée patient n'est enregistrée.
 
-type View = "seance" | "chrono" | "exercices" | "tests" | "securite";
-const VIEWS: View[] = ["seance", "chrono", "exercices", "tests", "securite"];
+type View = "seance" | "chrono" | "exercices" | "yoga" | "tests" | "securite";
+const VIEWS: View[] = ["seance", "chrono", "exercices", "yoga", "tests", "securite"];
 type LevelPick = "all" | "0" | "1" | "2";
 
 function load<T>(key: string, fallback: T): T {
@@ -99,6 +101,7 @@ export default function CliniqueApp() {
         {view === "seance" && <Seance go={go} />}
         {view === "chrono" && <Chrono />}
         {view === "exercices" && <Exercices />}
+        {view === "yoga" && <Yoga />}
         {view === "tests" && <Tests />}
         {view === "securite" && <Securite />}
       </main>
@@ -106,6 +109,7 @@ export default function CliniqueApp() {
         <TabBtn v="seance" cur={view} go={go} label="Séance"><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 3h6v3H9zM8.5 11h7M8.5 15h5" /></TabBtn>
         <TabBtn v="chrono" cur={view} go={go} label="Chrono"><circle cx="12" cy="13.5" r="7.5" /><path d="M12 13.5V9.5M10 2.5h4M18.5 6.5l1.5-1.5" /></TabBtn>
         <TabBtn v="exercices" cur={view} go={go} label="Exercices"><path d="M2.5 10v4M6 7.5v9M18 7.5v9M21.5 10v4M6 12h12" /></TabBtn>
+        <TabBtn v="yoga" cur={view} go={go} label="Yoga"><circle cx="12" cy="4.5" r="2" /><path d="M12 7.5v6M5 10.5l7 1.5 7-1.5M12 13.5l-4.5 6.5M12 13.5l4.5 6.5" /></TabBtn>
         <TabBtn v="tests" cur={view} go={go} label="Tests"><path d="M4 20h16M7 20v-7M12 20V6M17 20v-4" /></TabBtn>
         <TabBtn v="securite" cur={view} go={go} label="Sécurité"><path d="M12 3l7 3v5c0 5-3 8.2-7 10-4-1.8-7-5-7-10V6z" /><path d="M12 8.5v4.5M12 16.2v.3" /></TabBtn>
       </nav>
@@ -426,6 +430,157 @@ function Exercices() {
         </div>
       )) : <p className={styles.mut}>Aucun exercice ne correspond. Essaie un autre mot.</p>}
     </section>
+  );
+}
+
+/* ================= YOGA ET ÉTIREMENTS ================= */
+const YOGA_LEVELS: [LevelPick, string][] = [["0", "N1 chaise"], ["1", "N2 debout"], ["2", "N3 sol"]];
+const YOGA_SCALE: [number, string][] = [[0.66, "Court"], [1, "Normal"], [1.5, "Long"]];
+const minutes = (sec: number) => `${Math.max(1, Math.round(sec / 60))} min`;
+
+function Yoga() {
+  const [lvl, setLvl] = useStored<LevelPick>("yL", "0");
+  const [scale, setScale] = useStored<number>("yS", 1);
+  const [zone, setZone] = useStored<"all" | YogaZone>("yZ", "all");
+  const [flow, setFlow] = useState<Flow | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const level = lvl === "all" ? 0 : Number(lvl);
+  const poses = POSES.filter(p => zone === "all" || p.zone === zone);
+  return (
+    <section>
+      <div ref={top} />
+      <h1>Yoga et étirements</h1>
+      <p className={styles.lead}>Postures douces en trois versions : sur chaise, debout avec appui, ou au sol. Des enchaînements prêts à lancer avec un minuteur qui guide le groupe.</p>
+      <p className={styles.src}>Yoga en complément du soin : effets favorables sur l&apos;humeur et l&apos;anxiété (Cramer 2013, dépression) et en schizophrénie (Vancampfort 2012, Broderick 2015 Cochrane, preuves encore modestes).</p>
+
+      {flow ? <YogaPlayer flow={flow} level={level} scale={scale} onClose={() => { setFlow(null); top.current?.scrollIntoView(); }} /> : <>
+        <label className={styles.f}>Version proposée au groupe</label>
+        <Seg label="Version" options={YOGA_LEVELS} value={lvl === "all" ? "0" : lvl} onPick={setLvl} />
+        <label className={styles.f}>Durée de chaque posture</label>
+        <Seg label="Durée" options={YOGA_SCALE} value={scale} onPick={setScale} />
+        <h2>Enchaînements guidés</h2>
+        {FLOWS.map(f => {
+          const steps = buildFlow(f.poses.map(id => POSE_BY_ID[id]), scale);
+          return (
+            <div key={f.id} className={styles.ex}>
+              <h3>{f.name}</h3>
+              <span className={styles.tag}>{minutes(flowSeconds(steps))} · {f.poses.length} postures</span>
+              <p className={styles.sm}>{f.when}</p>
+              <p className={cx(styles.sm, styles.mut)}>{f.poses.map(id => POSE_BY_ID[id].name).join(" · ")}</p>
+              <button type="button" className={cx(styles.btn, styles.em, styles.wide)} onClick={() => { setFlow(f); top.current?.scrollIntoView(); }}>Lancer le minuteur</button>
+            </div>
+          );
+        })}
+      </>}
+
+      <h2>Les règles du yoga en clinique</h2>
+      {YOGA_RULES.map(r => <div key={r.title} className={cx(styles.card, styles.sm)}><b>{r.title}</b><p>{r.text}</p></div>)}
+
+      <h2>Toutes les postures</h2>
+      <div className={styles.scroll} role="group" aria-label="Zone">
+        {([["all", "Tout"], ...Object.entries(YOGA_ZONES)] as [string, string][]).map(([k, l]) => (
+          <button type="button" key={k} className={styles.chip} aria-pressed={k === zone} onClick={() => setZone(k as "all" | YogaZone)}>{l}</button>
+        ))}
+      </div>
+      {poses.map(p => (
+        <div key={p.id} className={styles.ex}>
+          <h3>{p.name}</h3><Ev ev={p.ev} /><span className={styles.tag}>{YOGA_ZONES[p.zone]} · {p.hold} s{p.sides ? " par côté" : ""}</span>
+          <Versions levels={p.levels} pick="all" />
+          <div className={styles.sm}><b>À dire :</b> « {p.say} »</div>
+          {p.caution && <div className={cx(styles.sm, styles.caution)}><b>Attention :</b> {p.caution}</div>}
+        </div>
+      ))}
+
+      <h2>Sources</h2>
+      <ul className={styles.src}>{YOGA_SOURCES.map(x => <li key={x}>{x}</li>)}</ul>
+    </section>
+  );
+}
+
+function YogaPlayer({ flow, level, scale, onClose }: { flow: Flow; level: number; scale: number; onClose: () => void }) {
+  const steps = useMemo(() => buildFlow(flow.poses.map(id => POSE_BY_ID[id]), scale), [flow, scale]);
+  const total = flowSeconds(steps);
+  const [t, setT] = useState(0);
+  const [running, setRunning] = useState(false);
+  const acc = useRef(0), t0 = useRef(0), last = useRef(0);
+  const audio = useRef<AudioContext | null>(null);
+  const lock = useRef<WakeLockLike | null>(null);
+
+  const chime = useCallback(() => {
+    const ctx = audio.current; if (!ctx) return;
+    try {
+      const o = ctx.createOscillator(), g = ctx.createGain(), n = ctx.currentTime;
+      o.type = "sine"; o.frequency.value = 660;
+      g.gain.setValueAtTime(0.0001, n); g.gain.exponentialRampToValueAtTime(0.3, n + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, n + 1.2);
+      o.connect(g).connect(ctx.destination); o.start(n); o.stop(n + 1.3);
+    } catch {}
+    try { navigator.vibrate?.(200); } catch {}
+  }, []);
+  const wake = useCallback(async (on: boolean) => {
+    try {
+      const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<WakeLockLike> } };
+      if (on && nav.wakeLock) lock.current = await nav.wakeLock.request("screen");
+      else if (!on && lock.current) { await lock.current.release(); lock.current = null; }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (!running) return;
+    const iv = setInterval(() => {
+      const now = (acc.current + performance.now() - t0.current) / 1000;
+      const i = flowAt(steps, now).index;
+      if (i !== last.current) { last.current = i; chime(); }
+      if (now >= total) { setRunning(false); wake(false); setT(total); acc.current = total * 1000; return; }
+      setT(now);
+    }, 200);
+    return () => clearInterval(iv);
+  }, [running, steps, total, chime, wake]);
+  useEffect(() => () => { wake(false); }, [wake]);
+
+  function toggle() {
+    try {
+      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      audio.current = audio.current || new AC(); audio.current.resume?.();
+    } catch {}
+    if (t >= total) { acc.current = 0; last.current = 0; setT(0); return; }
+    if (running) { acc.current += performance.now() - t0.current; setRunning(false); wake(false); return; }
+    t0.current = performance.now(); setRunning(true); wake(true);
+  }
+  function jump(d: number) {
+    const cur = flowAt(steps, t).index;
+    const ni = Math.max(0, Math.min(steps.length - 1, cur + d));
+    const nt = stepStart(steps, ni);
+    acc.current = nt * 1000; t0.current = performance.now(); last.current = ni; setT(nt);
+  }
+
+  const pos = flowAt(steps, t);
+  const step = steps[pos.index];
+  const pose = step ? POSE_BY_ID[step.poseId] : null;
+  const nextStep = steps[pos.index + 1];
+  const next = nextStep ? POSE_BY_ID[nextStep.poseId] : null;
+  return (
+    <div>
+      <div className={cx(styles.clockband, styles.yogaband, pos.done && styles.fin)}>
+        <div className={styles.meta}>{flow.name} · {pos.done ? "terminé" : `posture ${pos.index + 1} / ${steps.length}`}</div>
+        <div className={styles.nm}>{pose ? `${pose.name}${step.side ? ` · côté ${step.side}` : ""}` : "Séance terminée"}</div>
+        <div className={styles.clock} aria-live="off">{formatClock(pos.done ? 0 : pos.remaining)}</div>
+        <div className={styles.prog}><i style={{ width: `${Math.min(100, (t / total) * 100)}%` }} /></div>
+        <div className={styles.next}>{pos.done ? "Prenez le temps de vous relever doucement." : next ? `Ensuite : ${next.name}${nextStep.side ? ` (${nextStep.side})` : ""}` : "Dernière posture"}</div>
+      </div>
+      {pose && <div className={styles.ex}>
+        <div className={cx(styles.sm, styles.mut)}>Version {["N1 sur chaise", "N2 debout", "N3 au sol"][level]}</div>
+        <h3>{pose.levels[level]}</h3>
+        <p><b>À dire :</b> « {pose.say} »</p>
+        {pose.caution && <div className={cx(styles.sm, styles.caution)}><b>Attention :</b> {pose.caution}</div>}
+      </div>}
+      <div className={styles.ctrl}>
+        <button type="button" className={cx(styles.btn, styles.ghost)} aria-label="Posture précédente" onClick={() => jump(-1)}>◀︎</button>
+        <button type="button" className={cx(styles.btn, styles.em, styles.big)} onClick={toggle}>{pos.done ? "Recommencer" : running ? "Pause" : t > 0 ? "Reprendre" : "Démarrer"}</button>
+        <button type="button" className={cx(styles.btn, styles.ghost)} aria-label="Posture suivante" onClick={() => jump(1)}>▶︎</button>
+      </div>
+      <button type="button" className={cx(styles.btn, styles.ghost, styles.wide)} onClick={() => { wake(false); onClose(); }}>Fermer le minuteur</button>
+      <p className={cx(styles.sm, styles.mut)}>Un son doux et une vibration marquent chaque changement de posture.</p>
+    </div>
   );
 }
 

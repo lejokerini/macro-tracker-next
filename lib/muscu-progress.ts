@@ -1,0 +1,119 @@
+// Progression automatique des charges et programmes de séances, en logique pure (testée dans
+// muscu-progress.test.ts). Règles simples et connues :
+// - reps fixes (ex. 3 × 5) : toutes les séries réussies → on ajoute le plus petit saut de charge ;
+// - fourchette (ex. 3 × 8 à 12) : on gagne des reps jusqu'au haut de la fourchette, puis on monte
+//   la charge et on repart du bas ;
+// - deux séances de suite sous le minimum à la même charge → on redescend d'environ 10 % ;
+// - poids du corps sans lest : une rep de plus ; gainage : 5 secondes de plus.
+
+import type { Exercise, Program, Template, TemplateItem } from "../data/exercises";
+import { lastSets, prefillSets, workSets, type SetEntry, type Target, type Workout, type WorkoutItem } from "./workout.ts";
+
+export type { Target };
+
+const fmt = (kg: number) => (Math.round(kg * 100) / 100).toString().replace(".", ",");
+
+export function roundTo(kg: number, inc: number): number {
+  if (!(inc > 0)) return Math.round(kg * 10) / 10;
+  return Math.round(Math.round(kg / inc) * inc * 100) / 100;
+}
+
+/** Les n dernières séances (les plus récentes d'abord) où l'exercice a des séries de travail. */
+function recentSessions(history: Workout[], exId: string, before: number, n: number): SetEntry[][] {
+  const out: SetEntry[][] = [];
+  for (const w of [...history].sort((a, b) => b.startedAt - a.startedAt)) {
+    if (w.startedAt >= before) continue;
+    const sets = w.items.filter(i => i.exId === exId).flatMap(workSets);
+    if (sets.length) out.push(sets);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+/**
+ * Objectif du jour pour un exercice. item = la ligne du modèle (séries, reps visées,
+ * fourchette) ; sans modèle, on reprend les reps de la dernière fois.
+ */
+export function suggestTarget(history: Workout[], ex: Exercise, item: Pick<TemplateItem, "reps" | "repsMax" | "sets"> | null, inc: number, before = Infinity): Target {
+  const [last, prev] = recentSessions(history, ex.id, before, 2);
+  const low = item?.reps ?? (last ? Math.min(...last.map(s => s.reps)) : ex.kind === "temps" ? 30 : 10);
+  const high = item?.repsMax && item.repsMax > low ? item.repsMax : undefined;
+  const top = high ?? low;
+  if (!last) return { kg: 0, reps: low, repsMax: high, kind: "first", text: "Première fois : choisis une charge que tu tiens proprement." };
+
+  const kg = Math.max(...last.map(s => s.kg));
+  const atKg = last.filter(s => s.kg === kg);
+  const minReps = Math.min(...atKg.map(s => s.reps));
+  // Réussi = assez de séries à la charge du jour, toutes au haut de la fourchette.
+  const allTop = atKg.length >= (item?.sets ?? 1) && atKg.every(s => s.reps >= top);
+
+  if (ex.kind === "temps") {
+    return allTop
+      ? { kg: 0, reps: top + 5, kind: "up", text: `Toutes les séries tenues : vise ${top + 5} s.` }
+      : { kg: 0, reps: top, kind: "same", text: `Vise ${top} s sur chaque série.` };
+  }
+
+  // Poids du corps sans lest, ou matériel sans charge réglable : on progresse en reps.
+  if (kg === 0 || !(inc > 0)) {
+    const best = Math.max(...last.map(s => s.reps));
+    return allTop || !item
+      ? { kg, reps: Math.max(best, low) + 1, repsMax: high, kind: "reps", text: `Une rep de plus que la dernière fois : ${Math.max(best, low) + 1}.` }
+      : { kg, reps: Math.min(top, minReps + 1), repsMax: high, kind: "reps", text: `Gagne une rep par série jusqu'à ${top}.` };
+  }
+
+  if (allTop) {
+    const next = roundTo(kg + inc, inc);
+    return { kg: next, reps: low, repsMax: high, kind: "up", text: `Toutes les séries réussies : +${fmt(next - kg)} kg, ${high ? `repars à ${low} reps` : `${low} reps`}.` };
+  }
+
+  const failed = (sets: SetEntry[] | undefined) => !!sets && sets.some(s => s.kg >= kg && s.reps < low);
+  if (failed(last) && failed(prev) && Math.max(...prev!.map(s => s.kg)) === kg) {
+    const down = Math.max(inc, roundTo(kg * 0.9, inc));
+    return { kg: down, reps: low, repsMax: high, kind: "deload", text: `Deux séances sous ${low} reps à ${fmt(kg)} kg : redescends à ${fmt(down)} kg pour repartir.` };
+  }
+
+  if (high) return { kg, reps: Math.min(high, Math.max(low, minReps + 1)), repsMax: high, kind: "reps", text: `Garde ${fmt(kg)} kg et gagne des reps jusqu'à ${high}.` };
+  return { kg, reps: low, kind: "same", text: `Garde ${fmt(kg)} kg et vise ${low} reps sur toutes les séries.` };
+}
+
+/** Séries pré-remplies avec l'objectif : la charge proposée sur chaque série. */
+export function targetSets(t: Target, count: number): SetEntry[] {
+  return Array.from({ length: Math.max(1, count) }, () => ({ kg: t.kg, reps: t.reps, done: false }));
+}
+
+export type PlannedItem = WorkoutItem;
+
+/** Prépare une séance à partir d'un modèle, avec un objectif par exercice. */
+export function planWorkout(tpl: Template, history: Workout[], byId: (id: string) => Exercise | undefined, inc: (ex: Exercise) => number, now: number, id: string): Workout & { items: PlannedItem[] } {
+  return {
+    id, startedAt: now, name: tpl.name, templateId: tpl.id,
+    items: tpl.items.map(i => {
+      const ex = byId(i.exId);
+      if (!ex) return { exId: i.exId, rest: i.rest, sets: prefillSets(history, i.exId, i.sets, i.reps) };
+      const target = suggestTarget(history, ex, i, inc(ex), now);
+      const sets = target.kind === "first" ? prefillSets(history, i.exId, i.sets, i.reps) : targetSets(target, i.sets);
+      return { exId: i.exId, rest: i.rest, sets, target };
+    }),
+  };
+}
+
+/** Objectif pour un exercice ajouté à la main : séries de la dernière fois, charge ajustée. */
+export function plannedItem(history: Workout[], ex: Exercise, inc: number, rest: number, now: number): PlannedItem {
+  const last = lastSets(history, ex.id, now);
+  const target = suggestTarget(history, ex, null, inc, now);
+  const count = last.length || 3;
+  return { exId: ex.id, rest, target, sets: target.kind === "first" ? Array.from({ length: count }, () => ({ reps: target.reps, kg: 0, done: false })) : targetSets(target, count) };
+}
+
+/** Prochaine séance d'un programme : celle qui suit la dernière faite parmi ses modèles. */
+export function nextInProgram(p: Program, history: Workout[]): { templateId: string; index: number; lastAt: number } {
+  const last = [...history].sort((a, b) => b.startedAt - a.startedAt).find(w => w.templateId && p.templateIds.includes(w.templateId));
+  if (!last) return { templateId: p.templateIds[0], index: 0, lastAt: 0 };
+  const i = (p.templateIds.indexOf(last.templateId!) + 1) % p.templateIds.length;
+  return { templateId: p.templateIds[i], index: i, lastAt: last.startedAt };
+}
+
+/** Séances du programme faites sur les 7 derniers jours. */
+export function programWeekCount(p: Program, history: Workout[], now: number): number {
+  return history.filter(w => w.templateId && p.templateIds.includes(w.templateId) && w.startedAt > now - 7 * 86_400_000 && w.startedAt <= now).length;
+}

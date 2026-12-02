@@ -164,3 +164,14 @@
   .restTime { font-size: 24px; min-width: 66px; } .restBtn { min-width: 44px; padding: 0 6px; }
 }
 @media (max-width: 620px) { .top { position: static; } }
+.explain { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.explain p { margin: 0; }
+.explain b { font-weight: 600; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+.swRed { background: #E0453A; }
+.swBlue { background: #4A7FE0; }
+.programCard { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.cardBtn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.goal { font-size: 13px; margin: -4px 0 8px; padding: 6px 10px; border-radius: 8px; background: var(--chip); }
+.goalUp { background: var(--good-bg); color: var(--good); }
+.goalDown { background: var(--warm-bg); color: var(--warm); }

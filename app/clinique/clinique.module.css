@@ -35,7 +35,7 @@
 .main { max-width: 760px; margin: 0 auto;
   padding: 16px max(16px, env(safe-area-inset-right)) calc(110px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 .tabs { position: fixed; inset: auto 0 0 0; z-index: 6; background: var(--bg); border-top: 1px solid var(--line);
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 4px 2px calc(4px + env(safe-area-inset-bottom)); }
 .tab { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 56px; justify-content: center;
   color: var(--mut); background: transparent; border: 0; font: inherit; font-size: 13px; font-weight: 600; border-radius: 12px; cursor: pointer; }
 .tab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -126,3 +126,9 @@
 .root label.check { font-weight: 400; }
 .root label.f { font-weight: 700; margin: 14px 0 6px; }
 .root input[type="checkbox"] { width: 24px; height: 24px; padding: 0; box-shadow: none; }
+/* Yoga : bande lavande, plus calme que le circuit. */
+.yogaband { background: #5B5FC7; }
+:global(html[data-theme="dark"]) .yogaband { background: #3B3E8F; }
+.yogaband.fin { background: var(--n3); color: var(--n3k); }
+.caution { margin-top: 6px; color: var(--pkk); background: var(--pk); border-radius: 10px; padding: 6px 10px; }
+@media (max-width: 400px) { .tab { font-size: 11.5px; } }

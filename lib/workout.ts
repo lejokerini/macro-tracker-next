@@ -4,7 +4,9 @@
 import type { Exercise, LoadKind, Muscle, Template } from "../data/exercises";
 
 export type SetEntry = { reps: number; kg: number; done: boolean; warm?: boolean };
-export type WorkoutItem = { exId: string; sets: SetEntry[]; rest: number; note?: string };
+/** Objectif proposé par la progression automatique (lib/muscu-progress.ts). */
+export type Target = { kg: number; reps: number; repsMax?: number; kind: "first" | "up" | "reps" | "same" | "deload"; text: string };
+export type WorkoutItem = { exId: string; sets: SetEntry[]; rest: number; note?: string; target?: Target };
 export type Workout = { id: string; name: string; templateId?: string; startedAt: number; endedAt?: number; items: WorkoutItem[] };
 export type ExLookup = (id: string) => Exercise | undefined;
 
