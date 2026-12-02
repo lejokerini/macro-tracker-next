@@ -10,8 +10,10 @@ import { makeT, LANGS, type Lang } from "@/lib/i18n";
 import { TRAINING_METHODS, MEASURE_TOOLS, GOAL_SESSIONS, COMMON_MISTAKES, ENERGY_CONTRIB, ENERGY_RECOVERY, ENERGY_PRINCIPLES, bi } from "@/lib/training";
 import { buildShoppingList, generateProgram, scoreProgram } from "@/lib/planner";
 import { seedRecipes } from "@/data/recipes";
+import { prepRecipes } from "@/data/prep-recipes";
 import { createBrowserSupabaseClient } from "@/lib/supabase";
 import OpenGymLink from "@/components/OpenGymLink";
+import Link from "next/link";
 import type { MicroKey } from "@/lib/micros";
 import { BmiInfoModal, CaloriesInfoModal, cleanNumber, foodIcon, HistoryChart, HydrationInfoModal, MacroPie, MetabolismInfoModal, MicroDetailModal, MicroInline, MicroPanel, ProductCard, ProductResults, ProgressRing, QuantityPicker, sourceLabel, bmiCategory, TdeeSparkline, WeightChart } from "@/components/app-widgets";
 import { searchOpenFoodFacts } from "@/lib/openfoodfacts";
@@ -28,12 +30,20 @@ const STORAGE_KEY = "macro-tracker-next-v3";
 const MEALS: MealType[] = ["Petit-déjeuner", "Déjeuner", "Dîner", "Collation"];
 const ALLERGENS = ["gluten","lait","oeufs","soja","fruits_a_coque","poisson","crustaces","mollusques","sesame","graines","moutarde","celeri","alcool"];
 const ALLERGEN_LABELS: Record<string,string> = { gluten:"Gluten", lait:"Lait", oeufs:"Œufs", soja:"Soja", fruits_a_coque:"Fruits à coque", poisson:"Poisson", crustaces:"Crustacés", mollusques:"Mollusques", sesame:"Sésame", graines:"Graines & pépins", moutarde:"Moutarde", celeri:"Céleri", alcool:"Alcool" };
-const emptyState: State = { profiles: [], logs: [], pantry: [], weights: [], recipes: seedRecipes, program: [], offFoods: [], favorites: [], water: {}, premium: false, lang: "fr" };
+// Recettes fournies avec l'appli (base Macrolens + Prep Semaine). Celles qui manquent dans une
+// sauvegarde plus ancienne y sont ajoutées, sans toucher aux recettes perso.
+const builtInRecipes: Recipe[] = [...seedRecipes, ...prepRecipes];
+function withBuiltInRecipes(list?: Recipe[]): Recipe[] {
+  if (!list?.length) return builtInRecipes;
+  const ids = new Set(list.map(r => r.id));
+  return [...list, ...builtInRecipes.filter(r => !ids.has(r.id))];
+}
+const emptyState: State = { profiles: [], logs: [], pantry: [], weights: [], recipes: builtInRecipes, program: [], offFoods: [], favorites: [], water: {}, premium: false, lang: "fr" };
 function hasUserData(state: State) {
   return state.profiles.length > 0 || state.logs.length > 0 || state.pantry.length > 0 || state.weights.length > 0 || state.program.length > 0;
 }
 function stateForCloud(state: State) {
-  return { ...state, recipes: state.recipes?.length ? state.recipes : seedRecipes };
+  return { ...state, recipes: withBuiltInRecipes(state.recipes) };
 }
 function migrateGoals(profiles: Profile[] = []): Profile[] {
   return profiles.map(p => ((p as unknown as { goal: string }).goal === "lean_bulk" ? { ...p, goal: "prise_masse" } : p));
@@ -284,7 +294,7 @@ export default function MacroTrackerApp() {
     if(raw) {
       try {
         const parsed = JSON.parse(raw);
-        const merged = { ...emptyState, ...parsed, recipes: parsed.recipes?.length ? parsed.recipes : seedRecipes };
+        const merged = { ...emptyState, ...parsed, recipes: withBuiltInRecipes(parsed.recipes) };
         setState({ ...merged, profiles: migrateGoals(merged.profiles) });
       } catch {}
     }
@@ -696,7 +706,7 @@ export default function MacroTrackerApp() {
     if (!data?.data) { setSyncStatus("Aucune sauvegarde cloud trouvée pour ce compte."); setCloudHydrated(true); return; }
     const next = data.data as State;
     suppressNextAutoSave.current = true;
-    setState({ ...emptyState, ...next, profiles: migrateGoals(next.profiles), recipes: next.recipes?.length ? next.recipes : seedRecipes });
+    setState({ ...emptyState, ...next, profiles: migrateGoals(next.profiles), recipes: withBuiltInRecipes(next.recipes) });
     setLastCloudSaveAt(data.updated_at || "");
     setCloudHydrated(true);
     setSyncStatus(`Sauvegarde cloud chargée${data.updated_at ? ` (${new Date(data.updated_at).toLocaleString("fr-FR")})` : ""}.`);
@@ -741,7 +751,7 @@ export default function MacroTrackerApp() {
         <div className="hero-badges">
           {streak > 0 && <button type="button" className="badge-streak" onClick={()=>setTab("progres")}>🔥 {streak} j de suite</button>}
           <button type="button" className="hero-link" onClick={()=>setTab("catalogue")}>{CIQUAL_FOOD_COUNT.toLocaleString("fr-FR")} aliments Ciqual</button>
-          <button type="button" className="hero-link" onClick={()=>setTab("recettes")}>{seedRecipes.length} recettes</button>
+          <button type="button" className="hero-link" onClick={()=>setTab("recettes")}>{builtInRecipes.length} recettes</button>
           <button type="button" className="hero-link" onClick={()=>setTab("journal")}>Quantités ajustables</button>
         </div>
       </div>
@@ -751,7 +761,7 @@ export default function MacroTrackerApp() {
         <span className="cloud-mini">{session?.user ? `Cloud connecté · ${autoSync ? "auto-save ON" : "auto-save OFF"}` : supabase ? "Cloud prêt · non connecté" : "Cloud non configuré"}</span>
       </div>
     </header>
-    <nav className="tabs">{(["dashboard","profil","journal","catalogue","recettes","programme","courses","placard","poids","effort","progres","sauvegarde"] as Tab[]).map(t => <button key={t} className={`tab ${tab===t?"active":""}`} onClick={()=>setTab(t)}>{tr("tab."+t)}</button>)}<button className="theme-toggle" onClick={toggleTheme} aria-label="Basculer le thème clair/sombre">{theme === "dark" ? tr("theme.light") : tr("theme.dark")}</button></nav>
+    <nav className="tabs">{(["dashboard","profil","journal","catalogue","recettes","programme","courses","placard","poids","effort","progres","sauvegarde"] as Tab[]).map(t => <button key={t} className={`tab ${tab===t?"active":""}`} onClick={()=>setTab(t)}>{tr("tab."+t)}</button>)}<Link href="/prep" className="tab">{tr("tab.prep")}</Link><Link href="/clinique" className="tab">{tr("tab.clinique")}</Link><button className="theme-toggle" onClick={toggleTheme} aria-label="Basculer le thème clair/sombre">{theme === "dark" ? tr("theme.light") : tr("theme.dark")}</button></nav>
 
     {tab === "dashboard" && <section className="grid">
       {recapDue && <div className="card span-12" style={{background:"linear-gradient(135deg,#eef8e9,#fffaf0)",borderColor:"#d8e9cc"}}><div className="space" style={{flexWrap:"wrap",gap:8}}><span style={{fontWeight:900}}>📊 {tr("recap.nudge")}</span><div className="row" style={{gap:8}}><button className="btn" onClick={()=>seenRecap(true)}>{tr("recap.nudgeSee")}</button><button className="btn secondary" onClick={enableRecapNotif}>{tr("recap.enableNotif")}</button><button className="btn secondary" onClick={()=>seenRecap(false)}>{tr("recap.later")}</button></div></div></div>}
