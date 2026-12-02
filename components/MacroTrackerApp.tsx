@@ -693,7 +693,16 @@ export default function MacroTrackerApp() {
     if (!hasUserData(state)) { if (mode === "manual") setSyncStatus("Rien à sauvegarder pour le moment."); return false; }
     if (mode === "manual") setSyncStatus("Sauvegarde cloud en cours...");
     const savedAt = new Date().toISOString();
-    const { error } = await supabase.from("app_states").upsert({ user_id: session.user.id, data: stateForCloud(state), updated_at: savedAt });
+    // Les séances muscu peuvent avoir changé ailleurs (autre téléphone, séance envoyée par le coach) : on fusionne avant d'écrire.
+    const payload: Record<string, unknown> = stateForCloud(state);
+    const { data: current } = await supabase.from("app_states").select("data").eq("user_id", session.user.id).maybeSingle();
+    const remoteMuscu = (current?.data as { muscu?: Partial<MuscuData> } | null)?.muscu;
+    if (remoteMuscu) {
+      const merged = mergeMuscu(readLocalMuscu(localStorage), remoteMuscu);
+      writeLocalMuscu(localStorage, merged);
+      payload.muscu = merged;
+    }
+    const { error } = await supabase.from("app_states").upsert({ user_id: session.user.id, data: payload, updated_at: savedAt });
     if (error) { setSyncStatus(`Erreur cloud : ${error.message}`); return false; }
     setLastCloudSaveAt(savedAt);
     setSyncStatus(mode === "auto" ? `Auto-sauvegardé à ${new Date(savedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.` : "Sauvegarde cloud terminée.");
@@ -765,7 +774,7 @@ export default function MacroTrackerApp() {
         <span className="cloud-mini">{session?.user ? `Cloud connecté · ${autoSync ? "auto-save ON" : "auto-save OFF"}` : supabase ? "Cloud prêt · non connecté" : "Cloud non configuré"}</span>
       </div>
     </header>
-    <nav className="tabs">{(["dashboard","profil","journal","catalogue","recettes","programme","courses","placard","poids","effort","progres","sauvegarde"] as Tab[]).map(t => <button key={t} className={`tab ${tab===t?"active":""}`} onClick={()=>setTab(t)}>{tr("tab."+t)}</button>)}<Link href="/muscu" className="tab">{tr("tab.muscu")}</Link><Link href="/prep" className="tab">{tr("tab.prep")}</Link><Link href="/clinique" className="tab">{tr("tab.clinique")}</Link><button className="theme-toggle" onClick={toggleTheme} aria-label="Basculer le thème clair/sombre">{theme === "dark" ? tr("theme.light") : tr("theme.dark")}</button></nav>
+    <nav className="tabs">{(["dashboard","profil","journal","catalogue","recettes","programme","courses","placard","poids","effort","progres","sauvegarde"] as Tab[]).map(t => <button key={t} className={`tab ${tab===t?"active":""}`} onClick={()=>setTab(t)}>{tr("tab."+t)}</button>)}<Link href="/muscu" className="tab">{tr("tab.muscu")}</Link><Link href="/coach" className="tab">{tr("tab.coach")}</Link><Link href="/prep" className="tab">{tr("tab.prep")}</Link><Link href="/clinique" className="tab">{tr("tab.clinique")}</Link><button className="theme-toggle" onClick={toggleTheme} aria-label="Basculer le thème clair/sombre">{theme === "dark" ? tr("theme.light") : tr("theme.dark")}</button></nav>
 
     {tab === "dashboard" && <section className="grid">
       {recapDue && <div className="card span-12" style={{background:"linear-gradient(135deg,#eef8e9,#fffaf0)",borderColor:"#d8e9cc"}}><div className="space" style={{flexWrap:"wrap",gap:8}}><span style={{fontWeight:900}}>📊 {tr("recap.nudge")}</span><div className="row" style={{gap:8}}><button className="btn" onClick={()=>seenRecap(true)}>{tr("recap.nudgeSee")}</button><button className="btn secondary" onClick={enableRecapNotif}>{tr("recap.enableNotif")}</button><button className="btn secondary" onClick={()=>seenRecap(false)}>{tr("recap.later")}</button></div></div></div>}

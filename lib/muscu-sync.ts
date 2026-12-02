@@ -40,7 +40,7 @@ export function mergeMuscu(a: Partial<MuscuData> | null | undefined, b: Partial<
   const programFromB = B.programAt > A.programAt;
   return {
     history: unionById(A.history, B.history, gone, newerWorkout).sort((x, y) => x.startedAt - y.startedAt),
-    templates: unionById(A.templates, B.templates, gone),
+    templates: unionById(A.templates, B.templates, gone, (x, y) => ((y.at ?? 0) > (x.at ?? 0) ? y : x)),
     custom: unionById(A.custom, B.custom, gone),
     deleted,
     program: programFromB ? B.program : A.program,
@@ -50,7 +50,7 @@ export function mergeMuscu(a: Partial<MuscuData> | null | undefined, b: Partial<
 
 /** Vrai si b apporte quelque chose que a n'a pas (pour éviter des envois inutiles). */
 export function sameMuscu(a: MuscuData, b: MuscuData): boolean {
-  const ids = (d: MuscuData) => [d.history.map(w => w.id + ":" + (w.endedAt ?? 0)), d.templates.map(t => t.id), d.custom.map(c => c.id), d.deleted, [d.program, String(d.programAt)]].map(x => [...x].sort().join(",")).join("|");
+  const ids = (d: MuscuData) => [d.history.map(w => w.id + ":" + (w.endedAt ?? 0)), d.templates.map(t => t.id + ":" + (t.at ?? 0)), d.custom.map(c => c.id), d.deleted, [d.program, String(d.programAt)]].map(x => [...x].sort().join(",")).join("|");
   return ids(a) === ids(b);
 }
 
