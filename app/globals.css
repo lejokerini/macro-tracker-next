@@ -275,6 +275,7 @@ button.badge-streak:hover{transform:translateY(-1px);filter:saturate(1.05)}
 .sheet-group-title{display:block;font-size:11px;font-weight:950;text-transform:uppercase;letter-spacing:.08em;color:var(--primary);margin-bottom:6px}
 .sheet-item{display:block;width:100%;text-align:left;border:1px solid var(--border);background:var(--surface-solid);color:var(--text);border-radius:14px;padding:13px 14px;font-size:15px;font-weight:800;cursor:pointer;margin-bottom:7px}
 .sheet-item:hover{border-color:var(--primary-2);background:var(--primary-soft)}
+a.sheet-item{text-decoration:none;box-sizing:border-box}
 @media(max-width:700px){
   .tabs{display:none}
   .app{padding-bottom:88px}
