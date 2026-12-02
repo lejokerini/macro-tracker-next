@@ -230,6 +230,10 @@ L'ancienne appli Coach Clinique (lejokerini.github.io/clinique) fait maintenant 
 - Rien n'est envoyé ni enregistré sur un patient. Seuls les réglages (onglet, matériel coché, tours, son) restent sur le téléphone.
 - La page est gardée par le service worker dès l'installation : elle s'ouvre sans réseau après une première visite.
 
+### Yoga et étirements (onglet Yoga du Coach Clinique)
+
+21 postures douces en trois versions (chaise, debout avec appui, sol), 4 enchaînements guidés avec minuteur (son doux et vibration à chaque posture), règles adaptées à la psychiatrie et sources. Données : `data/clinique-yoga.ts`. Minuteur : `lib/yoga-flow.ts`, testé dans `lib/yoga-flow.test.ts`.
+
 ## Tests
 
 ```powershell
