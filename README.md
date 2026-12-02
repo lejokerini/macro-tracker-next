@@ -206,7 +206,8 @@ Pour l'activer (en plus de la sauvegarde cloud ci-dessus) :
 1. Dans Supabase → **SQL Editor**, exécute de nouveau `supabase/schema.sql` (la partie V25 crée les tables `integration_tokens` et `integration_pair_codes`).
 2. Vérifie que `SUPABASE_SERVICE_ROLE_KEY` est bien dans Vercel : les jetons passent uniquement par le serveur.
 3. Pour la version web d'openGym, ajoute dans Vercel `INTEGRATION_ORIGINS` = l'adresse d'openGym (par exemple `https://gym.mondomaine.fr`, plusieurs adresses séparées par des virgules). Les applis téléphone d'openGym n'en ont pas besoin.
-4. Le client va dans **Mon compte → Relier openGym**, crée un code (10 minutes, une seule fois) ou un jeton, et le saisit dans openGym : **Réglages → Intégrations → openNutrition**, avec l'adresse de Macrolens.
+4. Pour le bouton « Entraînement » (menu du haut, menu ☰ sur téléphone et carte « Relier openGym »), ajoute dans Vercel `NEXT_PUBLIC_OPENGYM_URL` = l'adresse d'openGym, puis redéploie. Sans cette variable, ou si l'adresse n'est pas en https, le bouton reste caché.
+5. Le client va dans **Mon compte → Relier openGym**, crée un code (10 minutes, une seule fois) ou un jeton, et le saisit dans openGym : **Réglages → Intégrations → openNutrition**, avec l'adresse de Macrolens.
 
 Routes : `POST /api/v1/integration/pair/redeem` (code → jeton `on_…`), `GET /api/v1/integration/summary?from=AAAA-MM-JJ&to=AAAA-MM-JJ` (jeton en `Authorization: Bearer`), et pour l'utilisateur connecté `POST /api/v1/integration/pair/code` et `GET|POST|DELETE /api/v1/integration/tokens`. Seules les empreintes des jetons et des codes sont gardées en base, et l'utilisateur peut couper chaque liaison.
 

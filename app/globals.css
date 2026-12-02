@@ -459,6 +459,8 @@ button.badge-streak:hover{transform:translateY(-1px);filter:saturate(1.05)}
 /* Profil : colonne de droite (profils + coaching) */
 .side-stack{display:flex;flex-direction:column;gap:15px;min-width:0}
 a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+a.tab{display:inline-flex;align-items:center;text-decoration:none}
+a.sheet-item{text-decoration:none}
 .coach-card h3{margin-bottom:6px}
 .coach-card .muted{margin:0 0 12px}
 

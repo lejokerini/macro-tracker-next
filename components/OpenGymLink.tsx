@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { OPENGYM_URL } from "@/lib/opengym";
 
 type LinkedToken = { id: string; label: string | null; app: string; created_at: string; last_used_at: string | null };
 type Tr = (key: string) => string;
@@ -49,6 +50,7 @@ export default function OpenGymLink({ accessToken, tr, locale }: { accessToken: 
       <div className="row">
         <button className="btn" onClick={makeCode} disabled={busy}>{tr("og.makeCode")}</button>
         <button className="btn secondary" onClick={makeToken} disabled={busy}>{tr("og.makeToken")}</button>
+        {OPENGYM_URL && <a className="btn secondary" href={OPENGYM_URL} target="_blank" rel="noopener noreferrer">{tr("og.open")}</a>}
       </div>
       {code && (
         <div className="notice">
