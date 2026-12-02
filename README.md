@@ -237,3 +237,11 @@ npm.cmd test
 ```
 
 Lance les tests des fonctions de calcul (`lib/*.test.ts`) avec Node 22, sans dépendance en plus.
+
+## Prep Semaine (`/prep`)
+
+L'ancienne page Prep Semaine fait maintenant partie de Macrolens, à l'adresse `/prep` (bouton « Prep semaine » dans les onglets) : 51 recettes de meal prep sans four (plaque et airfryer), planning en deux sessions de cuisine (dimanche pour lundi à mercredi, mercredi soir pour jeudi à dimanche), alertes de conservation et liste de courses par rayon en paquets entiers.
+
+- Chaque ingrédient est relié à un aliment de la base Macrolens (Ciqual en priorité) et converti en grammes : calories, protéines, glucides, lipides et fibres sont calculés comme partout dans l'appli. Les 51 recettes apparaissent aussi dans l'onglet Recettes (étiquette « prep semaine »), pour les ajouter au journal.
+- Données : `data/prep-recipes.ts` (recettes et ingrédients tels qu'on les achète), `data/prep-shop.ts` (prix moyens Leclerc, conditionnements). Logique : `lib/prep-week.ts`, testée dans `lib/prep-week.test.ts`.
+- Le plan, les préférences, les favoris et la liste cochée restent sur le téléphone.
