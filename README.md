@@ -262,3 +262,18 @@ Onglet « Muscu » : noter ses séances de musculation, écrit pour Macrolens (a
 - Programmes (full body A/B, haut/bas, push pull jambes, maison) : l'appli propose la séance suivante.
 - Schéma du corps face et dos dessiné en SVG (`components/muscu/BodyMap.tsx`) : muscles principaux en rouge, secondaires en bleu, le reste en gris, avec le rôle de chaque muscle. Le même schéma montre les muscles travaillés dans la semaine.
 - Sauvegarde en ligne : connecté à Macrolens, les séances vont dans le champ `muscu` de `app_states` et se fusionnent entre appareils (`lib/muscu-sync.ts` : union par id, suppressions gardées).
+
+## Espace coach (`/coach`)
+
+Un client partage ses données avec son coach grâce à un code :
+
+1. Le client ouvre **Coach › Mon coach** et crée un code (valable 24 h, à usage unique).
+2. Le coach ouvre **Coach › Mes clients** et saisit ce code.
+3. Le coach voit alors les séances, le volume par muscle (schéma du corps), la nutrition des
+   14 derniers jours, et peut envoyer des séances qui apparaissent dans l'onglet Muscu du client
+   (« Envoyé par … »). Chacun peut arrêter le partage à tout moment.
+
+Mise en place, une seule fois : Supabase › SQL Editor › coller `supabase/coach.sql` › Run.
+Les routes `/api/v1/coach/*` utilisent `SUPABASE_SERVICE_ROLE_KEY` (déjà requise pour la
+liaison openGym). Seul le hash des codes est enregistré ; les tables n'ont aucune règle d'accès
+public, elles ne sont lues que par le serveur.

@@ -291,7 +291,7 @@ function StartScreen({ history, mine, byId, onStart, onPick, onDelete, program, 
   const nextTpl = next ? TPL_BY_ID.get(next.templateId) : undefined;
   const card = (t: Template, own: boolean) => (
     <div key={t.id} className={styles.card}>
-      <div className={styles.cat}><span>{own ? "Mon modèle" : "Modèle"}</span><span>{t.items.length} exercices</span></div>
+      <div className={styles.cat}><span>{t.from ? `Envoyé par ${t.from}` : own ? "Mon modèle" : "Modèle"}</span><span>{t.items.length} exercices</span></div>
       <h3>{t.name}</h3>
       {t.note && <p className={styles.muted} style={{ margin: 0 }}>{t.note}</p>}
       <ul className={styles.list}>{t.items.map((i, k) => <li key={k}>{i.sets} × {repsLabel(i, byId(i.exId)?.kind === "temps")} · {byId(i.exId)?.name ?? i.exId}</li>)}</ul>
@@ -344,6 +344,7 @@ function StartScreen({ history, mine, byId, onStart, onPick, onDelete, program, 
       <div className={styles.grid}>{BUILTIN_TEMPLATES.map(t => card(t, false))}</div>
       <p className={styles.muted} style={{ marginTop: 20 }}>À la fin d'une séance, tu peux l'enregistrer comme modèle pour la refaire.</p>
       <CloudNote cloud={cloud} signedIn={signedIn} />
+      <p className={styles.muted}>Tu as un coach ? <Link href="/coach#coach">Partage tes séances avec lui</Link>.</p>
     </>
   );
 }

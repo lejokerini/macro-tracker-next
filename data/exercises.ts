@@ -149,7 +149,8 @@ export const EXERCISE_BY_ID: Record<string, Exercise> = Object.fromEntries(EXERC
 
 /** reps = bas de la fourchette visée ; repsMax (facultatif) = haut de la fourchette (double progression). */
 export type TemplateItem = { exId: string; sets: number; reps: number; repsMax?: number; rest: number };
-export type Template = { id: string; name: string; note?: string; items: TemplateItem[] };
+/** from : nom du coach quand la séance a été envoyée depuis l'espace coach ; at : date de la dernière version. */
+export type Template = { id: string; name: string; note?: string; from?: string; at?: number; items: TemplateItem[] };
 
 const t = (exId: string, sets: number, reps: number | [number, number], rest = 90): TemplateItem =>
   Array.isArray(reps) ? { exId, sets, reps: reps[0], repsMax: reps[1], rest } : { exId, sets, reps, rest };
