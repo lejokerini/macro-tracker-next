@@ -12,6 +12,7 @@ import { buildShoppingList, generateProgram, scoreProgram } from "@/lib/planner"
 import { seedRecipes } from "@/data/recipes";
 import { createBrowserSupabaseClient } from "@/lib/supabase";
 import OpenGymLink from "@/components/OpenGymLink";
+import Link from "next/link";
 import type { MicroKey } from "@/lib/micros";
 import { BmiInfoModal, CaloriesInfoModal, cleanNumber, foodIcon, HistoryChart, HydrationInfoModal, MacroPie, MetabolismInfoModal, MicroDetailModal, MicroInline, MicroPanel, ProductCard, ProductResults, ProgressRing, QuantityPicker, sourceLabel, bmiCategory, TdeeSparkline, WeightChart } from "@/components/app-widgets";
 import { searchOpenFoodFacts } from "@/lib/openfoodfacts";
@@ -751,7 +752,7 @@ export default function MacroTrackerApp() {
         <span className="cloud-mini">{session?.user ? `Cloud connecté · ${autoSync ? "auto-save ON" : "auto-save OFF"}` : supabase ? "Cloud prêt · non connecté" : "Cloud non configuré"}</span>
       </div>
     </header>
-    <nav className="tabs">{(["dashboard","profil","journal","catalogue","recettes","programme","courses","placard","poids","effort","progres","sauvegarde"] as Tab[]).map(t => <button key={t} className={`tab ${tab===t?"active":""}`} onClick={()=>setTab(t)}>{tr("tab."+t)}</button>)}<button className="theme-toggle" onClick={toggleTheme} aria-label="Basculer le thème clair/sombre">{theme === "dark" ? tr("theme.light") : tr("theme.dark")}</button></nav>
+    <nav className="tabs">{(["dashboard","profil","journal","catalogue","recettes","programme","courses","placard","poids","effort","progres","sauvegarde"] as Tab[]).map(t => <button key={t} className={`tab ${tab===t?"active":""}`} onClick={()=>setTab(t)}>{tr("tab."+t)}</button>)}<Link href="/clinique" className="tab">{tr("tab.clinique")}</Link><button className="theme-toggle" onClick={toggleTheme} aria-label="Basculer le thème clair/sombre">{theme === "dark" ? tr("theme.light") : tr("theme.dark")}</button></nav>
 
     {tab === "dashboard" && <section className="grid">
       {recapDue && <div className="card span-12" style={{background:"linear-gradient(135deg,#eef8e9,#fffaf0)",borderColor:"#d8e9cc"}}><div className="space" style={{flexWrap:"wrap",gap:8}}><span style={{fontWeight:900}}>📊 {tr("recap.nudge")}</span><div className="row" style={{gap:8}}><button className="btn" onClick={()=>seenRecap(true)}>{tr("recap.nudgeSee")}</button><button className="btn secondary" onClick={enableRecapNotif}>{tr("recap.enableNotif")}</button><button className="btn secondary" onClick={()=>seenRecap(false)}>{tr("recap.later")}</button></div></div></div>}

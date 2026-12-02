@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "node --test lib/*.test.ts",
     "import:ciqual": "node scripts/import-ciqual.cjs data-sources/ciqual.xlsx",
     "import:ciqual:xml": "node scripts/import-ciqual-xml.cjs"
   },

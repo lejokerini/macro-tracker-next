@@ -221,3 +221,19 @@ La limite intégrée (`lib/rate-limit.ts`) est gardée en mémoire par chaque in
 
 Pense aussi à fixer un plafond de dépenses chez Google AI Studio ou Anthropic.
 
+
+## Coach Clinique (`/clinique`)
+
+L'ancienne appli Coach Clinique (lejokerini.github.io/clinique) fait maintenant partie de Macrolens, à l'adresse `/clinique` (bouton « Clinique » dans les onglets) : séance circuit de 45 min, chrono 1 min / 30 s avec bips, 37 exercices sur 3 niveaux avec leur source, test SPPB et consignes de sécurité.
+
+- Le contenu est dans `data/clinique.ts`, le calcul du SPPB dans `lib/sppb.ts` et le déroulé du chrono dans `lib/circuit.ts`.
+- Rien n'est envoyé ni enregistré sur un patient. Seuls les réglages (onglet, matériel coché, tours, son) restent sur le téléphone.
+- La page est gardée par le service worker dès l'installation : elle s'ouvre sans réseau après une première visite.
+
+## Tests
+
+```powershell
+npm.cmd test
+```
+
+Lance les tests des fonctions de calcul (`lib/*.test.ts`) avec Node 22, sans dépendance en plus.
