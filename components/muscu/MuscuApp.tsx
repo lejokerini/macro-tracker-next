@@ -3,9 +3,13 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "@/app/muscu/muscu.module.css";
+import BodyMap, { type Level } from "@/components/muscu/BodyMap";
+import { createBrowserSupabaseClient } from "@/lib/supabase";
+import { nextInProgram, planWorkout, plannedItem, programWeekCount } from "@/lib/muscu-progress";
+import { EMPTY_MUSCU, hasMuscu, mergeMuscu, readLocalMuscu, sameMuscu, writeLocalMuscu, type MuscuData } from "@/lib/muscu-sync";
 import {
-  BUILTIN_TEMPLATES, EQUIPMENTS, EXERCISES, MUSCLE_ORDER, MUSCLES,
-  type Equipment, type Exercise, type LoadKind, type Muscle, type Template,
+  BUILTIN_PROGRAMS, BUILTIN_TEMPLATES, EQUIPMENTS, EXERCISES, INCREMENT, MUSCLE_ORDER, MUSCLE_ROLE, MUSCLES,
+  type Equipment, type Exercise, type LoadKind, type Muscle, type Program, type Template,
 } from "@/data/exercises";
 import {
   bestOf, e1rm, exerciseSeries, formatDuration, formatKg, formatTonnage, inWeek, lastSets, newRecords, parseNum,
@@ -74,10 +78,10 @@ function beep() {
 
 export default function MuscuApp() {
   const [view, setViewState] = useState<View>("seance");
-  const [history, setHistoryState] = useState<Workout[]>([]);
   const [active, setActiveState] = useState<Workout | null>(null);
-  const [mine, setMineState] = useState<Template[]>([]);
-  const [custom, setCustomState] = useState<Exercise[]>([]);
+  const [data, setDataState] = useState<MuscuData>(EMPTY_MUSCU);
+  const { history, templates: mine, custom } = data;
+  const [cloud, setCloud] = useState<"off" | "syncing" | "ok" | "error">("off");
   const [rest, setRestState] = useState<Rest | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -92,10 +96,8 @@ export default function MuscuApp() {
   }, []);
 
   useEffect(() => {
-    setHistoryState(load<Workout[]>("history", []));
+    setDataState(readLocalMuscu(localStorage));
     setActiveState(load<Workout | null>("active", null));
-    setMineState(load<Template[]>("templates", []));
-    setCustomState(load<Exercise[]>("custom", []));
     const r = load<Rest | null>("rest", null);
     if (r && r.endAt > Date.now()) setRestState(r);
     const h = location.hash.slice(1) as View;
@@ -125,30 +127,71 @@ export default function MuscuApp() {
     return () => { document.removeEventListener("visibilitychange", onVis); lock?.release().catch(() => {}); };
   }, [active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Sauvegarde en ligne : même compte que Macrolens, champ « muscu » de la sauvegarde.
+  const dirty = useRef(false);
+  const supabase = useMemo(() => createBrowserSupabaseClient(), []);
+  const [userId, setUserId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data: d }) => setUserId(d.session?.user.id ?? null));
+    const { data: l } = supabase.auth.onAuthStateChange((_e, sess) => setUserId(sess?.user.id ?? null));
+    return () => l.subscription.unsubscribe();
+  }, [supabase]);
+  const sync = useCallback(async (local: MuscuData) => {
+    if (!supabase || !userId) return;
+    setCloud("syncing");
+    try {
+      const { data: row, error } = await supabase.from("app_states").select("data").eq("user_id", userId).maybeSingle();
+      if (error) throw error;
+      const remoteDoc = (row?.data ?? {}) as Record<string, unknown>;
+      const remote = remoteDoc.muscu as Partial<MuscuData> | undefined;
+      const merged = mergeMuscu(local, remote);
+      if (!sameMuscu(merged, local)) { setDataState(merged); writeLocalMuscu(localStorage, merged); }
+      if ((!remote || !sameMuscu(merged, mergeMuscu(remote, null))) && hasMuscu(merged)) {
+        const { error: e2 } = await supabase.from("app_states").upsert({ user_id: userId, data: { ...remoteDoc, muscu: merged }, updated_at: new Date().toISOString() });
+        if (e2) throw e2;
+      }
+      setCloud("ok");
+    } catch { setCloud("error"); }
+  }, [supabase, userId]);
+  useEffect(() => { if (userId) sync(readLocalMuscu(localStorage)); }, [userId, sync]);
+  useEffect(() => {
+    if (!dirty.current || !userId) return;
+    const t = setTimeout(() => { dirty.current = false; sync(data); }, 1500);
+    return () => clearTimeout(t);
+  }, [data, userId, sync]);
+
   const allExercises = useMemo(() => [...EXERCISES, ...custom], [custom]);
   const exMap = useMemo(() => new Map(allExercises.map(e => [e.id, e])), [allExercises]);
   const byId = useCallback((id: string) => exMap.get(id), [exMap]);
 
   const go = (v: View) => { setViewState(v); window.history.replaceState(null, "", "#" + v); window.scrollTo(0, 0); };
-  const setHistory = (h: Workout[]) => { setHistoryState(h); save("history", h); };
+  const setData = (d: MuscuData) => { setDataState(d); writeLocalMuscu(localStorage, d); dirty.current = true; };
+  const setHistory = (h: Workout[]) => setData({ ...data, history: h });
+  const setMine = (t: Template[]) => setData({ ...data, templates: t });
+  const setCustom = (c: Exercise[]) => setData({ ...data, custom: c });
+  const remove = (key: "history" | "templates" | "custom", id: string) =>
+    setData({ ...data, [key]: (data[key] as { id: string }[]).filter(x => x.id !== id), deleted: [...data.deleted, id] });
+  const setProgram = (id: string) => setData({ ...data, program: id, programAt: Date.now() });
   const setActive = (w: Workout | null) => { setActiveState(w); save("active", w); };
-  const setMine = (t: Template[]) => { setMineState(t); save("templates", t); };
-  const setCustom = (c: Exercise[]) => { setCustomState(c); save("custom", c); };
+  const inc = useCallback((ex: Exercise) => INCREMENT[ex.equipment], []);
+  const program = BUILTIN_PROGRAMS.find(p => p.id === data.program) ?? null;
   const setRest = (r: Rest | null) => { beeped.current = false; setRestState(r); save("rest", r); };
 
   function start(tpl: Template | null) {
     if (active && !confirm("Une séance est déjà en cours. La remplacer ?")) return;
-    setActive(startWorkout(tpl, history, Date.now(), uid()));
+    setActive(tpl && tpl.items.length ? planWorkout(tpl, history, byId, inc, Date.now(), uid()) : startWorkout(tpl, history, Date.now(), uid()));
     setRest(null);
     go("seance");
   }
 
   function addExercise(ex: Exercise, replace?: number) {
     const base = active ?? startWorkout(null, history, Date.now(), uid());
-    const last = lastSets(history, ex.id);
-    const reps = ex.kind === "temps" ? 30 : ex.compound ? 8 : 12;
-    const sets: SetEntry[] = last.length ? last.map(s => ({ reps: s.reps, kg: s.kg, done: false })) : Array.from({ length: 3 }, () => ({ reps, kg: 0, done: false }));
-    const item: WorkoutItem = { exId: ex.id, rest: ex.compound && ex.kind === "charge" ? 120 : 75, sets };
+    const item: WorkoutItem = plannedItem(history, ex, inc(ex), ex.compound && ex.kind === "charge" ? 120 : 75, Date.now());
+    if (!item.target || item.target.kind === "first") {
+      const reps = ex.kind === "temps" ? 30 : ex.compound ? 8 : 12;
+      item.sets = item.sets.map(x => ({ ...x, reps: x.reps || reps }));
+    }
     const items = [...base.items];
     if (replace !== undefined) items[replace] = item; else items.push(item);
     setActive({ ...base, items });
@@ -196,7 +239,8 @@ export default function MuscuApp() {
               onPick={replace => setDialog({ kind: "picker", replace })} onOpen={id => setDialog({ kind: "exercise", id })}
               onFinish={finish} onCancel={() => { if (confirm("Abandonner cette séance ? Les séries ne seront pas enregistrées.")) { setActive(null); setRest(null); } }} />
           : <StartScreen history={history} mine={mine} byId={byId} onStart={start} onPick={() => setDialog({ kind: "picker" })}
-              onDelete={id => { if (confirm("Supprimer ce modèle ?")) setMine(mine.filter(t => t.id !== id)); }} />)}
+              onDelete={id => { if (confirm("Supprimer ce modèle ?")) remove("templates", id); }}
+              program={program} onProgram={setProgram} cloud={cloud} signedIn={!!userId} />)}
         {view === "exercices" && <Library list={allExercises} history={history} onOpen={id => setDialog({ kind: "exercise", id })} onCreate={() => setDialog({ kind: "create", name: "" })} />}
         {view === "historique" && <History history={history} byId={byId} now={now} onOpen={id => setDialog({ kind: "workout", id })} onBackup={() => setDialog({ kind: "backup" })} />}
       </main>
@@ -208,7 +252,7 @@ export default function MuscuApp() {
           <div className={styles.dlg} role="dialog" aria-modal="true">
             {dialog.kind === "exercise" && <ExerciseDialog ex={byId(dialog.id)} history={history} close={() => setDialog(null)}
               onAdd={ex => addExercise(ex)} isCustom={custom.some(c => c.id === dialog.id)}
-              onDelete={() => { setCustom(custom.filter(c => c.id !== dialog.id)); setDialog(null); toast("Exercice supprimé"); }} />}
+              onDelete={() => { remove("custom", dialog.id); setDialog(null); toast("Exercice supprimé"); }} />}
             {dialog.kind === "picker" && <Picker list={allExercises} history={history} replace={dialog.replace} close={() => setDialog(null)}
               onChoose={ex => addExercise(ex, dialog.replace)} onCreate={name => setDialog({ kind: "create", name, replace: dialog.replace })} />}
             {dialog.kind === "create" && <CreateDialog initial={dialog.name} close={() => setDialog(null)}
@@ -216,10 +260,10 @@ export default function MuscuApp() {
             {dialog.kind === "finished" && <FinishedDialog w={dialog.workout} records={dialog.records} byId={byId} close={() => setDialog(null)}
               onSaveTemplate={name => { setMine([...mine, templateFromWorkout(dialog.workout, name, uid())]); toast("Modèle enregistré"); }} />}
             {dialog.kind === "workout" && <WorkoutDialog w={history.find(h => h.id === dialog.id)} history={history} byId={byId} close={() => setDialog(null)}
-              onDelete={() => { if (confirm("Supprimer cette séance de l'historique ?")) { setHistory(history.filter(h => h.id !== dialog.id)); setDialog(null); toast("Séance supprimée"); } }}
+              onDelete={() => { if (confirm("Supprimer cette séance de l'historique ?")) { remove("history", dialog.id); setDialog(null); toast("Séance supprimée"); } }}
               onRepeat={w => { setDialog(null); start({ id: w.templateId ?? "", name: w.name, items: templateFromWorkout(w, w.name, "").items }); }} />}
             {dialog.kind === "backup" && <BackupDialog data={{ history, templates: mine, custom }} close={() => setDialog(null)}
-              onImport={d => { setHistory(d.history); setMine(d.templates); setCustom(d.custom); setDialog(null); toast(`${d.history.length} séances importées`); }} />}
+              onImport={d => { setData(mergeMuscu(data, { history: d.history, templates: d.templates, custom: d.custom })); setDialog(null); toast(`${d.history.length} séances importées`); }} />}
           </div>
         </div>
       )}
@@ -229,14 +273,28 @@ export default function MuscuApp() {
 }
 
 /* ---------- Démarrer ---------- */
-function StartScreen({ history, mine, byId, onStart, onPick, onDelete }: { history: Workout[]; mine: Template[]; byId: (id: string) => Exercise | undefined; onStart: (t: Template | null) => void; onPick: () => void; onDelete: (id: string) => void }) {
+const repsLabel = (i: { reps: number; repsMax?: number }, timed: boolean) => (i.repsMax ? `${i.reps} à ${i.repsMax}` : `${i.reps}`) + (timed ? " s" : "");
+const TPL_BY_ID = new Map(BUILTIN_TEMPLATES.map(t => [t.id, t]));
+
+function CloudNote({ cloud, signedIn }: { cloud: "off" | "syncing" | "ok" | "error"; signedIn: boolean }) {
+  if (!signedIn) return <p className={styles.muted}>Tes séances sont gardées sur ce téléphone. Connecte-toi dans <Link href="/app">Macrolens, onglet Sauvegarde</Link>, pour les retrouver sur tous tes appareils.</p>;
+  return <p className={styles.muted}>{cloud === "syncing" ? "Sauvegarde en ligne en cours…" : cloud === "error" ? "Sauvegarde en ligne impossible pour l'instant, tes séances restent sur ce téléphone." : "Séances sauvegardées sur ton compte Macrolens."}</p>;
+}
+
+function StartScreen({ history, mine, byId, onStart, onPick, onDelete, program, onProgram, cloud, signedIn }: {
+  history: Workout[]; mine: Template[]; byId: (id: string) => Exercise | undefined; onStart: (t: Template | null) => void; onPick: () => void; onDelete: (id: string) => void;
+  program: Program | null; onProgram: (id: string) => void; cloud: "off" | "syncing" | "ok" | "error"; signedIn: boolean;
+}) {
+  const [choosing, setChoosing] = useState(false);
   const last = [...history].sort((a, b) => b.startedAt - a.startedAt)[0];
+  const next = program ? nextInProgram(program, history) : null;
+  const nextTpl = next ? TPL_BY_ID.get(next.templateId) : undefined;
   const card = (t: Template, own: boolean) => (
     <div key={t.id} className={styles.card}>
       <div className={styles.cat}><span>{own ? "Mon modèle" : "Modèle"}</span><span>{t.items.length} exercices</span></div>
       <h3>{t.name}</h3>
       {t.note && <p className={styles.muted} style={{ margin: 0 }}>{t.note}</p>}
-      <ul className={styles.list}>{t.items.map((i, k) => <li key={k}>{i.sets} × {i.reps}{byId(i.exId)?.kind === "temps" ? " s" : ""} · {byId(i.exId)?.name ?? i.exId}</li>)}</ul>
+      <ul className={styles.list}>{t.items.map((i, k) => <li key={k}>{i.sets} × {repsLabel(i, byId(i.exId)?.kind === "temps")} · {byId(i.exId)?.name ?? i.exId}</li>)}</ul>
       <div className={styles.acts}>
         <button type="button" className={cx(styles.btn, styles.primary)} onClick={() => onStart(t)}>Commencer</button>
         {own && <button type="button" className={cx(styles.btn, styles.danger)} onClick={() => onDelete(t.id)} style={{ flex: "none" }}>Supprimer</button>}
@@ -247,14 +305,45 @@ function StartScreen({ history, mine, byId, onStart, onPick, onDelete }: { histo
     <>
       <div className={styles.head}>
         <div><h2>Nouvelle séance</h2>
-          <p className={styles.lede}>Pars d'un modèle ou d'une séance vide. Les charges de ta dernière fois sont reprises automatiquement.{last ? ` Dernière séance : ${last.name}, ${dateFr(last.startedAt)}.` : ""}</p></div>
+          <p className={styles.lede}>Les charges du jour sont calculées d'après ta dernière fois : elles montent quand toutes tes séries sont réussies.{last ? ` Dernière séance : ${last.name}, ${dateFr(last.startedAt)}.` : ""}</p></div>
         <button type="button" className={cx(styles.btn, styles.primary)} onClick={() => onStart(null)}>Séance vide</button>
         <button type="button" className={styles.btn} onClick={onPick}>Ajouter un exercice</button>
       </div>
+
+      {program && nextTpl && !choosing ? (
+        <div className={cx(styles.card, styles.programCard)}>
+          <div className={styles.cat}><span>Mon programme · {program.perWeek}</span><span>{programWeekCount(program, history, Date.now())} séance{programWeekCount(program, history, Date.now()) > 1 ? "s" : ""} ces 7 derniers jours</span></div>
+          <h3>{program.name}</h3>
+          <p style={{ margin: 0 }}>Prochaine séance : <strong>{nextTpl.name}</strong>{next?.lastAt ? <span className={styles.muted}> · précédente {dateFr(next.lastAt, { weekday: "long", day: "numeric", month: "short" })}</span> : null}</p>
+          <div className={styles.meta}>{program.templateIds.map((id, i) => <span key={id} className={cx(styles.pill, i === next?.index && styles.acc)}>{TPL_BY_ID.get(id)?.name}</span>)}</div>
+          <div className={styles.acts}>
+            <button type="button" className={cx(styles.btn, styles.primary)} onClick={() => onStart(nextTpl)}>Commencer {nextTpl.name}</button>
+            <button type="button" className={styles.btn} style={{ flex: "none" }} onClick={() => setChoosing(true)}>Changer</button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <h3 className={styles.section}>Choisis un programme</h3>
+          <p className={styles.muted} style={{ marginTop: -4 }}>Un programme enchaîne les séances dans l'ordre : l'appli te propose toujours la suivante.</p>
+          <div className={styles.grid}>
+            {BUILTIN_PROGRAMS.map(p => (
+              <button key={p.id} type="button" className={cx(styles.card, styles.cardBtn)} aria-pressed={program?.id === p.id} onClick={() => { onProgram(p.id); setChoosing(false); }}>
+                <div className={styles.cat}><span>{p.perWeek}</span></div>
+                <h3>{p.name}</h3>
+                {p.note && <span className={styles.muted}>{p.note}</span>}
+                <div className={styles.meta}>{p.templateIds.map(id => <span key={id} className={styles.pill}>{TPL_BY_ID.get(id)?.name}</span>)}</div>
+              </button>
+            ))}
+          </div>
+          {program && <button type="button" className={cx(styles.link)} style={{ marginTop: 10 }} onClick={() => { onProgram(""); setChoosing(false); }}>Arrêter de suivre un programme</button>}
+        </>
+      )}
+
       {mine.length > 0 && <><h3 className={styles.section}>Mes modèles</h3><div className={styles.grid}>{mine.map(t => card(t, true))}</div></>}
-      <h3 className={styles.section}>Modèles de départ</h3>
+      <h3 className={styles.section}>Toutes les séances</h3>
       <div className={styles.grid}>{BUILTIN_TEMPLATES.map(t => card(t, false))}</div>
       <p className={styles.muted} style={{ marginTop: 20 }}>À la fin d'une séance, tu peux l'enregistrer comme modèle pour la refaire.</p>
+      <CloudNote cloud={cloud} signedIn={signedIn} />
     </>
   );
 }
@@ -335,6 +424,9 @@ function ExerciseBlock({ it, ex, prev, first, lastOne, set, onRest, onOpen, onRe
         <button type="button" className={styles.icon} onClick={() => setMenu(m => !m)} aria-expanded={menu} aria-label="Options de l'exercice">⋯</button>
       </div>
       <p className={styles.prev}>{prev.length ? `Dernière fois : ${describeSets(prev, ex.kind)}` : "Première fois sur cet exercice"}{best > 0 && ` · 1RM estimé ${formatKg(best)} kg`}</p>
+      {it.target && it.target.kind !== "first" && <p className={cx(styles.goal, it.target.kind === "up" && styles.goalUp, it.target.kind === "deload" && styles.goalDown)}>
+        <strong>{it.target.kind === "up" ? "↑ " : it.target.kind === "deload" ? "↓ " : ""}Objectif : {ex.kind === "temps" ? `${it.target.reps} s` : `${it.target.kg > 0 ? `${formatKg(it.target.kg)} kg × ` : ""}${it.target.repsMax ? `${it.target.reps} à ${it.target.repsMax}` : it.target.reps} reps`}</strong> · {it.target.text}
+      </p>}
       {menu && <div className={styles.exFoot} style={{ marginTop: 0, marginBottom: 8 }}>
         <button type="button" className={cx(styles.btn, styles.small)} onClick={() => { onMove(-1); setMenu(false); }} disabled={first}>Monter</button>
         <button type="button" className={cx(styles.btn, styles.small)} onClick={() => { onMove(1); setMenu(false); }} disabled={lastOne}>Descendre</button>
@@ -541,6 +633,22 @@ function Spark({ points, unit }: { points: { at: number; v: number }[]; unit: st
   );
 }
 
+function exerciseLevels(ex: Exercise): Partial<Record<Muscle, Level>> {
+  const l: Partial<Record<Muscle, Level>> = {};
+  for (const m of ex.secondary) l[m] = 1;
+  for (const m of ex.primary) l[m] = 2;
+  return l;
+}
+
+function MuscleExplain({ ex }: { ex: Exercise }) {
+  return (
+    <div className={styles.explain}>
+      <p><span className={cx(styles.swatch, styles.swRed)} /><strong>Travaillent le plus : </strong>{ex.primary.map((m, i) => <span key={m}>{i ? " ; " : ""}<b>{MUSCLES[m]}</b>, qui {MUSCLE_ROLE[m]}</span>)}.</p>
+      {ex.secondary.length > 0 && <p><span className={cx(styles.swatch, styles.swBlue)} /><strong>Aident : </strong>{ex.secondary.map((m, i) => <span key={m}>{i ? " ; " : ""}<b>{MUSCLES[m]}</b>, qui {MUSCLE_ROLE[m]}</span>)}.</p>}
+    </div>
+  );
+}
+
 function ExerciseDialog({ ex, history, close, onAdd, isCustom, onDelete }: { ex?: Exercise; history: Workout[]; close: () => void; onAdd: (e: Exercise) => void; isCustom: boolean; onDelete: () => void }) {
   if (!ex) return <><div className={styles.dlgHead}><h2>Exercice introuvable</h2><button className={styles.close} type="button" onClick={close} aria-label="Fermer">×</button></div></>;
   const b = bestOf(history, ex.id);
@@ -556,6 +664,9 @@ function ExerciseDialog({ ex, history, close, onAdd, isCustom, onDelete }: { ex?
         {ex.primary.map(m => <span key={m} className={cx(styles.pill, styles.acc)}>{MUSCLES[m]}</span>)}
         {ex.secondary.map(m => <span key={m} className={styles.pill}>{MUSCLES[m]}</span>)}
       </div>
+      <BodyMap levels={exerciseLevels(ex)} label={`Muscles travaillés : ${muscleList(ex.primary)}`} />
+      <MuscleExplain ex={ex} />
+      <h3 className={styles.section} style={{ margin: "4px 0 0" }}>Consignes</h3>
       <ul className={styles.cues}>{ex.cues.map((c, i) => <li key={i}>{c}</li>)}</ul>
       {b.sessions > 0 ? (
         <>
@@ -609,6 +720,12 @@ function FinishedDialog({ w, records, byId, close, onSaveTemplate }: { w: Workou
 }
 
 /* ---------- Historique ---------- */
+function weekLevels(per: Partial<Record<Muscle, number>>): Partial<Record<Muscle, Level>> {
+  const l: Partial<Record<Muscle, Level>> = {};
+  for (const m of MUSCLE_ORDER) { const v = per[m] ?? 0; l[m] = v >= 8 ? 2 : v > 0 ? 1 : 0; }
+  return l;
+}
+
 function muscleTarget(v: number) { return v >= 20 ? styles.hi : v >= 10 ? styles.ok : undefined; }
 
 function History({ history, byId, now, onOpen, onBackup }: { history: Workout[]; byId: (id: string) => Exercise | undefined; now: number; onOpen: (id: string) => void; onBackup: () => void }) {
@@ -643,7 +760,8 @@ function History({ history, byId, now, onOpen, onBackup }: { history: Workout[];
       </div>
 
       <h3 className={styles.section}>Séries par muscle cette semaine</h3>
-      <div className={styles.muscles}>
+      <BodyMap levels={weekLevels(perMuscle)} label="Muscles travaillés cette semaine" legend={["8 séries ou plus", "Moins de 8 séries", "Pas travaillé"]} />
+      <div className={styles.muscles} style={{ marginTop: 12 }}>
         {MUSCLE_ORDER.map(m => {
           const v = perMuscle[m] ?? 0;
           return (

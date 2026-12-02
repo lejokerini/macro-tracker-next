@@ -13,6 +13,7 @@ import { seedRecipes } from "@/data/recipes";
 import { prepRecipes } from "@/data/prep-recipes";
 import { createBrowserSupabaseClient } from "@/lib/supabase";
 import OpenGymLink from "@/components/OpenGymLink";
+import { hasMuscu, mergeMuscu, readLocalMuscu, writeLocalMuscu, type MuscuData } from "@/lib/muscu-sync";
 import Link from "next/link";
 import type { MicroKey } from "@/lib/micros";
 import { BmiInfoModal, CaloriesInfoModal, cleanNumber, foodIcon, HistoryChart, HydrationInfoModal, MacroPie, MetabolismInfoModal, MicroDetailModal, MicroInline, MicroPanel, ProductCard, ProductResults, ProgressRing, QuantityPicker, sourceLabel, bmiCategory, TdeeSparkline, WeightChart } from "@/components/app-widgets";
@@ -43,7 +44,9 @@ function hasUserData(state: State) {
   return state.profiles.length > 0 || state.logs.length > 0 || state.pantry.length > 0 || state.weights.length > 0 || state.program.length > 0;
 }
 function stateForCloud(state: State) {
-  return { ...state, recipes: withBuiltInRecipes(state.recipes) };
+  // Les séances de musculation (page /muscu) voyagent dans la même sauvegarde.
+  const muscu = typeof window === "undefined" ? null : readLocalMuscu(localStorage);
+  return { ...state, recipes: withBuiltInRecipes(state.recipes), ...(muscu && hasMuscu(muscu) ? { muscu } : {}) };
 }
 function migrateGoals(profiles: Profile[] = []): Profile[] {
   return profiles.map(p => ((p as unknown as { goal: string }).goal === "lean_bulk" ? { ...p, goal: "prise_masse" } : p));
@@ -704,7 +707,8 @@ export default function MacroTrackerApp() {
     const { data, error } = await supabase.from("app_states").select("data, updated_at").eq("user_id", session.user.id).maybeSingle();
     if (error) { setSyncStatus(`Erreur cloud : ${error.message}`); setCloudHydrated(true); return; }
     if (!data?.data) { setSyncStatus("Aucune sauvegarde cloud trouvée pour ce compte."); setCloudHydrated(true); return; }
-    const next = data.data as State;
+    const { muscu, ...next } = data.data as State & { muscu?: Partial<MuscuData> };
+    if (muscu) writeLocalMuscu(localStorage, mergeMuscu(readLocalMuscu(localStorage), muscu));
     suppressNextAutoSave.current = true;
     setState({ ...emptyState, ...next, profiles: migrateGoals(next.profiles), recipes: withBuiltInRecipes(next.recipes) });
     setLastCloudSaveAt(data.updated_at || "");
