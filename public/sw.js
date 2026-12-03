@@ -1,7 +1,7 @@
 // Service worker minimal CalSnap — rend l'app installable et utilisable hors-ligne (coquille).
-const CACHE = "calsnap-cache-v5";
+const CACHE = "calsnap-cache-v6";
 // Pages gardées dès l'installation, pour les ouvrir sans réseau (Coach Clinique sert en salle).
-const PRECACHE = ["/app", "/clinique", "/prep", "/muscu", "/coach"];
+const PRECACHE = ["/app", "/clinique", "/prep", "/muscu", "/coach", "/corps"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -38,7 +38,7 @@ self.addEventListener("fetch", (event) => {
       } catch {
         const cached = await caches.match(req);
         if (cached) return cached;
-        const page = ["/clinique", "/prep"].find((p) => url.pathname.startsWith(p));
+        const page = ["/clinique", "/prep", "/corps"].find((p) => url.pathname.startsWith(p));
         const fallback = req.mode === "navigate" && page ? await caches.match(page) : await caches.match("/app");
         return fallback || Response.error();
       }
