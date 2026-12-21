@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "@/app/muscu/muscu.module.css";
@@ -221,7 +222,7 @@ export default function MuscuApp() {
       <header className={styles.top}>
         <div className={cx(styles.wrap, styles.topbar)}>
           <div className={styles.brand}>
-            <Link href="/app" className={styles.back} aria-label="Retour à Macrolens">←</Link>
+            <Link href="/app" className={styles.back} aria-label="Retour à Macrolens"><ArrowLeft size={20} className="ic" aria-hidden="true" /></Link>
             <h1>Musculation</h1><span>séances, charges et records</span>
           </div>
           <nav className={styles.tabs} aria-label="Sections">
@@ -703,13 +704,13 @@ function FinishedDialog({ w, records, byId, close, onSaveTemplate }: { w: Workou
   const [saved, setSaved] = useState(false);
   return (
     <>
-      <div className={styles.dlgHead}><h2>Séance terminée 💪</h2><button className={styles.close} type="button" onClick={close} aria-label="Fermer">×</button></div>
+      <div className={styles.dlgHead}><h2>Séance terminée</h2><button className={styles.close} type="button" onClick={close} aria-label="Fermer">×</button></div>
       <div className={styles.summary}>
         <div className={styles.stat}><span className={styles.lbl}>Durée</span><span className={styles.big}>{s.minutes} min</span></div>
         <div className={styles.stat}><span className={styles.lbl}>Séries</span><span className={styles.big}>{s.sets}</span></div>
         {s.volume > 0 && <div className={styles.stat}><span className={styles.lbl}>Tonnage</span><span className={styles.big}>{formatTonnage(s.volume)}</span></div>}
       </div>
-      {records.length > 0 && <><h3 className={styles.section} style={{ margin: "4px 0 0" }}>Nouveaux records</h3><ul className={styles.prs}>{records.map((r, i) => <li key={i}>🏆 {recordText(r, byId)}</li>)}</ul></>}
+      {records.length > 0 && <><h3 className={styles.section} style={{ margin: "4px 0 0" }}>Nouveaux records</h3><ul className={styles.prs}>{records.map((r, i) => <li key={i}><Trophy size={14} className="ic" aria-hidden="true" /> {recordText(r, byId)}</li>)}</ul></>}
       {!saved ? (
         <form className={styles.form} onSubmit={e => { e.preventDefault(); if (name.trim()) { onSaveTemplate(name.trim()); setSaved(true); } }}>
           <label>Enregistrer comme modèle pour la refaire<input type="text" value={name} onChange={e => setName(e.target.value)} /></label>
@@ -789,7 +790,7 @@ function History({ history, byId, now, onOpen, onBackup }: { history: Workout[];
                   {s.minutes > 0 && <span className={styles.pill}>{s.minutes} min</span>}
                   <span className={styles.pill}>{s.sets} séries</span>
                   {s.volume > 0 && <span className={styles.pill}>{formatTonnage(s.volume)}</span>}
-                  {prs > 0 && <span className={cx(styles.pill, styles.good)}>🏆 {prs}</span>}
+                  {prs > 0 && <span className={cx(styles.pill, styles.good)}><Trophy size={14} className="ic" aria-hidden="true" /> {prs}</span>}
                 </span>
               </button>
             );
@@ -807,7 +808,7 @@ function WorkoutDialog({ w, history, byId, close, onDelete, onRepeat }: { w?: Wo
   return (
     <>
       <div className={styles.dlgHead}><div style={{ marginRight: "auto" }}><h2>{w.name}</h2><span className={styles.muted}>{dateFr(w.startedAt)} · {s.minutes} min · {s.sets} séries{s.volume ? ` · ${formatTonnage(s.volume)}` : ""}</span></div><button className={styles.close} type="button" onClick={close} aria-label="Fermer">×</button></div>
-      {records.length > 0 && <ul className={styles.prs}>{records.map((r, i) => <li key={i}>🏆 {recordText(r, byId)}</li>)}</ul>}
+      {records.length > 0 && <ul className={styles.prs}>{records.map((r, i) => <li key={i}><Trophy size={14} className="ic" aria-hidden="true" /> {recordText(r, byId)}</li>)}</ul>}
       <table className={styles.detail}><tbody>
         {w.items.map((it, i) => {
           const ex = byId(it.exId);

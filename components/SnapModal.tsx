@@ -1,5 +1,6 @@
 "use client";
 
+import { Camera, ImageUp, Mic, ScanBarcode, X } from "lucide-react";
 import { useRef, useState } from "react";
 import type { MealType } from "@/lib/types";
 import { toEditableItem, type EditableScanItem, type ScanItem } from "@/lib/calsnap";
@@ -30,9 +31,9 @@ function bumpSnapUsage() {
 }
 
 const CONFIDENCE_LABEL: Record<EditableScanItem["confidence"], { key: string; color: string }> = {
-  high: { key: "snap.confHigh", color: "#15803d" },
-  medium: { key: "snap.confMedium", color: "#b45309" },
-  low: { key: "snap.confLow", color: "#b91c1c" },
+  high: { key: "snap.confHigh", color: "var(--ml-brand)" },
+  medium: { key: "snap.confMedium", color: "var(--ml-warn)" },
+  low: { key: "snap.confLow", color: "var(--ml-bad)" },
 };
 
 function scaled(item: EditableScanItem) {
@@ -213,7 +214,7 @@ export default function SnapModal({
       <div className="snap-modal">
         <div className="snap-head">
           <h2>{tr("snap.title")}</h2>
-          <button className="snap-close" onClick={close} aria-label={tr("common.close")}>✕</button>
+          <button className="snap-close" onClick={close} aria-label={tr("common.close")}><X size={20} className="ic" aria-hidden="true" /></button>
         </div>
 
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" style={{ display: "none" }} onChange={(e) => handleFile(e.target.files?.[0] || null)} />
@@ -226,12 +227,12 @@ export default function SnapModal({
               <label>{tr("snap.describeLabel")}</label>
               <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder={tr("snap.describePlaceholder")} rows={2} />
               <p className="form-help">{tr("snap.describeHelp")}</p>
-              {speechSupported && <button type="button" className={`btn secondary ${listening ? "mic-on" : ""}`} onClick={toggleDictation}>{listening ? tr("snap.listening") : tr("snap.dictate")}</button>}
+              {speechSupported && <button type="button" className={`btn secondary ${listening ? "mic-on" : ""}`} onClick={toggleDictation}><Mic size={20} className="ic" aria-hidden="true" />{listening ? tr("snap.listening") : tr("snap.dictate")}</button>}
             </div>
             <div className="row" style={{ justifyContent: "center", flexWrap: "wrap" }}>
-              <button className="btn" onClick={() => cameraRef.current?.click()}>{tr("snap.takePhoto")}</button>
-              <button className="btn secondary" onClick={() => libraryRef.current?.click()}>{tr("snap.import")}</button>
-              {onScanBarcode && <button className="btn secondary" onClick={() => { reset(); onScanBarcode(); }}>{tr("snap.barcode")}</button>}
+              <button className="btn" onClick={() => cameraRef.current?.click()}><Camera size={20} className="ic" aria-hidden="true" />{tr("snap.takePhoto")}</button>
+              <button className="btn secondary" onClick={() => libraryRef.current?.click()}><ImageUp size={20} className="ic" aria-hidden="true" />{tr("snap.import")}</button>
+              {onScanBarcode && <button className="btn secondary" onClick={() => { reset(); onScanBarcode(); }}><ScanBarcode size={20} className="ic" aria-hidden="true" />{tr("snap.barcode")}</button>}
               <button className="btn secondary" disabled={description.trim().length < 3} onClick={handleText}>{tr("snap.analyzeDesc")}</button>
             </div>
           </div>
@@ -268,7 +269,7 @@ export default function SnapModal({
                   <div className="snap-item" key={it.uid}>
                     <div className="snap-item-top">
                       <input className="snap-name" value={it.name} onChange={(e) => updateItem(it.uid, { name: e.target.value })} />
-                      <button className="snap-remove" onClick={() => removeItem(it.uid)} aria-label={tr("journal.remove")}>✕</button>
+                      <button className="snap-remove" onClick={() => removeItem(it.uid)} aria-label={tr("journal.remove")}><X size={20} className="ic" aria-hidden="true" /></button>
                     </div>
                     <div className="snap-item-row">
                       <label>{tr("snap.portion")}</label>

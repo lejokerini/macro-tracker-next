@@ -2,6 +2,7 @@
 
 // Petits composants d'affichage de l'app (graphiques, badges, fenêtres d'information…),
 // sortis de MacroTrackerApp.tsx pour l'alléger. Aucun changement de comportement.
+import { Star, X } from "lucide-react";
 import { useState } from "react";
 import { estimateServingGrams, isPieceInput } from "@/lib/food-engine";
 import { MICRO_LABELS, MICRO_ORDER, type MicroKey } from "@/lib/micros";
@@ -156,7 +157,7 @@ export function ProductCard({ food, qty, macros, isFavorite, onToggleFavorite }:
   const [nnInfo, setNnInfo] = useState(false);
   const portion = isPieceInput(food) ? `1 ${food.servingLabel || "pièce"} ≈ ${estimateServingGrams(food)} g` : "Valeurs pour 100 g/ml";
   const selected = isPieceInput(food) ? `${qty} ${qty > 1 ? `${food.servingLabel || "pièce"}s` : (food.servingLabel || "pièce")} ≈ ${macros.grams} g` : `${qty} ${food.unit}`;
-  return <><div className="product-card"><div className="product-image" aria-hidden="true">{food.imageUrl ? <img src={food.imageUrl} alt=""/> : <span>{foodIcon(food)}</span>}</div><div className="product-info"><div className="product-topline"><span className={`source-badge ${sourceTone(food)}`}>{sourceLabel(food)}</span><span className={`source-badge ${food.reliability === "estime" ? "estimated" : "manual"}`}>{food.reliability}</span><NutriScoreBadge grade={food.nutriScore}/><NovaBadge group={food.novaGroup}/>{(food.nutriScore || food.novaGroup) ? <button type="button" className="info-link" onClick={()=>setNnInfo(true)} aria-label="Comprendre le Nutri-Score et le groupe NOVA">ⓘ</button> : null}{onToggleFavorite &&<button type="button" className={`fav-btn ${isFavorite ? "on" : ""}`} onClick={onToggleFavorite} aria-label={isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"} title={isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"}>{isFavorite ? "★" : "☆"}</button>}</div><h3>{food.name}</h3><p className="muted">{food.brand ? `Marque : ${food.brand} · ` : ""}{portion}{food.barcode ? ` · Code-barres : ${food.barcode}` : ""}</p><p className="product-selected">Sélection : <strong>{selected}</strong></p>{food.ingredientsText && <p className="ingredients-note"><strong>Ingrédients :</strong> {food.ingredientsText.length > 240 ? `${food.ingredientsText.slice(0, 240)}…` : food.ingredientsText}</p>}{food.sourceRef && <p className="product-source-note">{food.sourceRef}</p>}<div className="product-macros"><span>{macros.kcal} kcal</span><span>P {macros.protein}g</span><span>G {macros.carbs}g</span><span>L {macros.fat}g</span></div></div></div><NutriNovaInfoModal open={nnInfo} onClose={()=>setNnInfo(false)} grade={food.nutriScore} group={food.novaGroup}/></>;
+  return <><div className="product-card"><div className="product-image" aria-hidden="true">{food.imageUrl ? <img src={food.imageUrl} alt=""/> : <span>{foodIcon(food)}</span>}</div><div className="product-info"><div className="product-topline"><span className={`source-badge ${sourceTone(food)}`}>{sourceLabel(food)}</span><span className={`source-badge ${food.reliability === "estime" ? "estimated" : "manual"}`}>{food.reliability}</span><NutriScoreBadge grade={food.nutriScore}/><NovaBadge group={food.novaGroup}/>{(food.nutriScore || food.novaGroup) ? <button type="button" className="info-link" onClick={()=>setNnInfo(true)} aria-label="Comprendre le Nutri-Score et le groupe NOVA">ⓘ</button> : null}{onToggleFavorite &&<button type="button" className={`fav-btn ${isFavorite ? "on" : ""}`} onClick={onToggleFavorite} aria-label={isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"} title={isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"}><Star size={20} className="ic" aria-hidden="true" /></button>}</div><h3>{food.name}</h3><p className="muted">{food.brand ? `Marque : ${food.brand} · ` : ""}{portion}{food.barcode ? ` · Code-barres : ${food.barcode}` : ""}</p><p className="product-selected">Sélection : <strong>{selected}</strong></p>{food.ingredientsText && <p className="ingredients-note"><strong>Ingrédients :</strong> {food.ingredientsText.length > 240 ? `${food.ingredientsText.slice(0, 240)}…` : food.ingredientsText}</p>}{food.sourceRef && <p className="product-source-note">{food.sourceRef}</p>}<div className="product-macros"><span>{macros.kcal} kcal</span><span>P {macros.protein}g</span><span>G {macros.carbs}g</span><span>L {macros.fat}g</span></div></div></div><NutriNovaInfoModal open={nnInfo} onClose={()=>setNnInfo(false)} grade={food.nutriScore} group={food.novaGroup}/></>;
 }
 
 export function MicroInline({ food }: { food: Food }) {
@@ -186,34 +187,10 @@ export function ProgressRing({ value, max, color, top, bottom }: { value: number
   const offset = C * (1 - pct);
   return (
     <svg viewBox="0 0 128 128" className="ring" role="img" aria-label={`${top} ${bottom}`}>
-      <circle cx="64" cy="64" r={r} fill="none" stroke="var(--ring-track)" strokeWidth="12" />
-      <circle cx="64" cy="64" r={r} fill="none" stroke={color} strokeWidth="12" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={offset} transform="rotate(-90 64 64)" />
-      <text x="64" y="62" textAnchor="middle" className="ring-num">{top}</text>
-      <text x="64" y="82" textAnchor="middle" className="ring-sub">{bottom}</text>
-    </svg>
-  );
-}
-export function MacroPie({ protein, carbs, fat }: { protein: number; carbs: number; fat: number }) {
-  const r = 52;
-  const C = 2 * Math.PI * r;
-  const pK = protein * 4, cK = carbs * 4, fK = fat * 9;
-  const tot = pK + cK + fK;
-  const shares = tot > 0 ? [pK / tot, cK / tot, fK / tot] : [0, 0, 0];
-  const colors = ["#2f6b2f", "#f3a52c", "#8a6bd1"];
-  let acc = 0;
-  const arcs = shares.map((s) => {
-    const len = s * C;
-    const off = -acc * C;
-    acc += s;
-    return { dash: `${len} ${C - len}`, off };
-  });
-  return (
-    <svg viewBox="0 0 128 128" className="ring" role="img" aria-label="Répartition des macros">
-      <circle cx="64" cy="64" r={r} fill="none" stroke="var(--ring-track)" strokeWidth="16" />
-      {tot > 0 && arcs.map((a, i) => (
-        <circle key={i} cx="64" cy="64" r={r} fill="none" stroke={colors[i]} strokeWidth="16" strokeDasharray={a.dash} strokeDashoffset={a.off} transform="rotate(-90 64 64)" />
-      ))}
-      <text x="64" y="68" textAnchor="middle" className="ring-sub">{tot > 0 ? "P · G · L" : "—"}</text>
+      <circle cx="64" cy="64" r={r} fill="none" stroke="var(--ring-track)" strokeWidth="11" />
+      <circle cx="64" cy="64" r={r} fill="none" stroke={color} strokeWidth="11" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={offset} transform="rotate(-90 64 64)" />
+      <text x="64" y="66" textAnchor="middle" className="ring-num">{top}</text>
+      <text x="64" y="81" textAnchor="middle" className="ring-sub">{bottom}</text>
     </svg>
   );
 }
@@ -228,7 +205,7 @@ export function BmiInfoModal({ open, onClose }: { open: boolean; onClose: () => 
   return (
     <div className="snap-overlay" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="snap-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="snap-head"><h2>L&apos;IMC (indice de masse corporelle)</h2><button className="snap-close" onClick={onClose} aria-label="Fermer">✕</button></div>
+        <div className="snap-head"><h2>L&apos;IMC (indice de masse corporelle)</h2><button className="snap-close" onClick={onClose} aria-label="Fermer"><X size={20} className="ic" aria-hidden="true" /></button></div>
         <p className="macro-info-intro">L&apos;IMC = poids (kg) ÷ taille² (m). C&apos;est un repère <strong>simple et rapide</strong> pour situer ta corpulence : maigreur (&lt; 18,5), normal (18,5–25), surpoids (25–30), obésité (&gt; 30).</p>
         <div className="macro-info-type"><strong>À quoi ça sert</strong><span>Un premier indicateur du risque lié au poids, facile à calculer et utile pour un suivi grossier dans le temps.</span></div>
         <div className="macro-info-type"><strong>Ses limites</strong><span>Il ne distingue PAS le muscle de la graisse : une personne musclée peut être classée « surpoids » sans excès de gras. Il ignore aussi la répartition des graisses, l&apos;âge, le sexe et l&apos;origine. Ce n&apos;est pas un diagnostic.</span></div>
@@ -246,7 +223,7 @@ function NutriNovaInfoModal({ open, onClose, grade, group }: { open: boolean; on
   return (
     <div className="snap-overlay" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="snap-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="snap-head"><h2>Nutri-Score &amp; NOVA</h2><button className="snap-close" onClick={onClose} aria-label="Fermer">✕</button></div>
+        <div className="snap-head"><h2>Nutri-Score &amp; NOVA</h2><button className="snap-close" onClick={onClose} aria-label="Fermer"><X size={20} className="ic" aria-hidden="true" /></button></div>
 
         <div className="macro-info-type"><strong>Nutri-Score{g ? ` · ce produit :${g}` : ""}</strong><span>Une note de <strong>A (meilleur) à E</strong> qui résume la qualité nutritionnelle pour 100 g/mL. Elle compare les éléments <strong>favorables</strong> (fibres, protéines, fruits/légumes) aux éléments à <strong>limiter</strong> (calories, sucres, acides gras saturés, sel). C&apos;est un repère de comparaison entre produits d&apos;une même catégorie, pas un feu vert/rouge absolu.</span></div>
 
@@ -263,7 +240,7 @@ export function CaloriesInfoModal({ open, onClose, targetKcal, manual }: { open:
   return (
     <div className="snap-overlay" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="snap-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="snap-head"><h2>Comment tes calories/jour sont calculées</h2><button className="snap-close" onClick={onClose} aria-label="Fermer">✕</button></div>
+        <div className="snap-head"><h2>Comment tes calories/jour sont calculées</h2><button className="snap-close" onClick={onClose} aria-label="Fermer"><X size={20} className="ic" aria-hidden="true" /></button></div>
         {targetKcal > 0 && <p className="macro-info-kcal" style={{ color: "var(--primary)" }}>Ta cible actuelle : {targetKcal} kcal/jour{manual ? " (fixée manuellement)" : ""}</p>}
         {manual
           ? <p className="macro-info-intro">Tu as <strong>fixé toi-même</strong> ta cible calorique dans ton profil : l&apos;app l&apos;utilise telle quelle et en déduit tes macros. Vide ce champ pour revenir au calcul automatique décrit ci-dessous.</p>
@@ -283,7 +260,7 @@ export function MetabolismInfoModal({ open, onClose, sex }: { open: boolean; onC
   return (
     <div className="snap-overlay" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="snap-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="snap-head"><h2>Le métabolisme de base</h2><button className="snap-close" onClick={onClose} aria-label="Fermer">✕</button></div>
+        <div className="snap-head"><h2>Le métabolisme de base</h2><button className="snap-close" onClick={onClose} aria-label="Fermer"><X size={20} className="ic" aria-hidden="true" /></button></div>
         <p className="macro-info-intro">Le <strong>métabolisme de base</strong> (MB) correspond aux calories que ton corps dépense au repos complet sur 24 h, juste pour se maintenir en vie (cœur, respiration, cerveau, température…). C&apos;est la base à partir de laquelle on ajoute ton activité pour obtenir ta dépense totale.</p>
         <div className="macro-info-type"><strong>Comment l&apos;app le calcule</strong><span>Par défaut avec l&apos;équation de <strong>Mifflin-St Jeor</strong> (la plus fiable sans mesure) :<br/>Homme : 10 × poids(kg) + 6,25 × taille(cm) − 5 × âge + 5<br/>Femme : 10 × poids(kg) + 6,25 × taille(cm) − 5 × âge − 161{sex === "femme" ? " (ta formule)" : " (l'autre)"}</span></div>
         <div className="macro-info-type"><strong>Si ta masse grasse est renseignée</strong><span>L&apos;app utilise alors <strong>Katch-McArdle</strong>, basée sur la masse maigre : MB = 370 + 21,6 × masse maigre(kg). Plus précis pour les personnes sportives.</span></div>
@@ -298,7 +275,7 @@ export function HydrationInfoModal({ open, onClose, goal }: { open: boolean; onC
   return (
     <div className="snap-overlay" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="snap-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="snap-head"><h2>💧 L&apos;objectif d&apos;hydratation</h2><button className="snap-close" onClick={onClose} aria-label="Fermer">✕</button></div>
+        <div className="snap-head"><h2>L&apos;objectif d&apos;hydratation</h2><button className="snap-close" onClick={onClose} aria-label="Fermer"><X size={20} className="ic" aria-hidden="true" /></button></div>
         <p className="macro-info-intro">Ton objectif est estimé à environ <strong>35 mL d&apos;eau par kg de poids de corps</strong> et par jour (avec un minimum de 1,5 L), soit ta cible actuelle de <strong>{(goal / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} L</strong>.</p>
         <div className="macro-info-type"><strong>D&apos;où vient ce repère</strong><span>Les autorités de santé situent les besoins hydriques autour de <strong>2,0 L/jour pour les femmes</strong> et <strong>2,5 L/jour pour les hommes</strong> (eau des boissons). La règle des ~30 à 40 mL/kg est un repère clinique courant, adapté à ton poids.</span></div>
         <p className="notice" style={{ marginTop: 12 }}>Ce n&apos;est qu&apos;un repère : tes besoins montent avec la chaleur, l&apos;effort et la transpiration. Une partie de l&apos;eau vient aussi des aliments. Fie-toi aussi à ta soif et à la couleur de tes urines.</p>
@@ -313,7 +290,7 @@ export function MicroDetailModal({ micro, onClose }: { micro: MicroKey | null; o
   return (
     <div className="snap-overlay" role="dialog" aria-modal="true" onClick={onClose}>
       <div className="snap-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="snap-head"><h2>{info.label}</h2><button className="snap-close" onClick={onClose} aria-label="Fermer">✕</button></div>
+        <div className="snap-head"><h2>{info.label}</h2><button className="snap-close" onClick={onClose} aria-label="Fermer"><X size={20} className="ic" aria-hidden="true" /></button></div>
         <p className="macro-info-kcal" style={{ color: "var(--primary)" }}>{info.limit ? "Maximum conseillé" : "Apport de référence"} : {info.rda} {info.unit}/jour</p>
         <p className="macro-info-intro">{info.role}</p>
         <div className="macro-info-type"><strong>Où en trouver</strong><span>{info.sources}</span></div>
@@ -333,8 +310,8 @@ export function HistoryChart({ points, target }: { points: { kcal: number; label
   const targetY = target ? y(target) : null;
   return (
     <svg className="chart" viewBox="0 0 100 100" preserveAspectRatio="none">
-      {targetY !== null && <line x1="0" y1={targetY} x2="100" y2={targetY} stroke="currentColor" strokeWidth="0.6" strokeDasharray="2 2" opacity="0.45" />}
-      <polyline points={line} fill="none" stroke="currentColor" strokeWidth="2" />
+      {targetY !== null && <line x1="0" y1={targetY} x2="100" y2={targetY} stroke="currentColor" vectorEffect="non-scaling-stroke" strokeWidth="1.5" strokeDasharray="6 6" opacity="0.45" />}
+      <polyline points={line} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" strokeWidth="3" />
     </svg>
   );
 }
@@ -343,7 +320,7 @@ export function TdeeSparkline({ points }: { points: { label: string; tdee: numbe
   const vals = points.map(p => p.tdee);
   const min = Math.min(...vals); const max = Math.max(...vals); const range = Math.max(1, max - min);
   const pts = points.map((p, i) => `${(i / (points.length - 1)) * 100},${100 - ((p.tdee - min) / range) * 80 - 10}`).join(" ");
-  return <svg className="chart" viewBox="0 0 100 100" preserveAspectRatio="none" style={{ height: 60 }}><polyline points={pts} fill="none" stroke="var(--primary)" strokeWidth="2" /></svg>;
+  return <svg className="chart" viewBox="0 0 100 100" preserveAspectRatio="none" style={{ height: 60 }}><polyline points={pts} fill="none" stroke="var(--primary)" vectorEffect="non-scaling-stroke" strokeWidth="3" /></svg>;
 }
 
 export function WeightChart({ weights, targetWeightKg, targetDate, trendPerWeek }: { weights: WeightLog[]; targetWeightKg?: number; targetDate?: string; trendPerWeek?: number | null }) {
@@ -373,9 +350,9 @@ export function WeightChart({ weights, targetWeightKg, targetDate, trendPerWeek 
   const targetY = (targetWeightKg && targetWeightKg > 0) ? y(targetWeightKg) : null;
   return (
     <svg className="chart" viewBox="0 0 100 100" preserveAspectRatio="none">
-      {targetY != null && <line x1="0" y1={targetY} x2="100" y2={targetY} stroke="currentColor" strokeWidth="0.6" strokeDasharray="1 2" opacity="0.35" />}
-      {projPts && <polyline points={projPts} fill="none" stroke="currentColor" strokeWidth="1.4" strokeDasharray="3 2" opacity="0.55" />}
-      <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="2" />
+      {targetY != null && <line x1="0" y1={targetY} x2="100" y2={targetY} stroke="currentColor" vectorEffect="non-scaling-stroke" strokeWidth="1.5" strokeDasharray="3 6" opacity="0.35" />}
+      {projPts && <polyline points={projPts} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" strokeWidth="2" strokeDasharray="9 6" opacity="0.55" />}
+      <polyline points={pts} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" strokeWidth="3" />
     </svg>
   );
 }

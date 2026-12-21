@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft, Star } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "@/app/prep/prep.module.css";
@@ -107,7 +108,7 @@ export default function PrepApp() {
       <header className={styles.top}>
         <div className={cx(styles.wrap, styles.topbar)}>
           <div className={styles.brand}>
-            <Link href="/app" className={styles.back} aria-label="Retour à Macrolens">←</Link>
+            <Link href="/app" className={styles.back} aria-label="Retour à Macrolens"><ArrowLeft size={20} className="ic" aria-hidden="true" /></Link>
             <h1>Prep Semaine</h1><span>meal prep sans four, plaque et airfryer</span>
           </div>
           <nav className={styles.tabs} aria-label="Sections">
@@ -224,7 +225,7 @@ function Recipes({ prefs, plan, favs, toggleFav, nutr, open, openPrefs }: { pref
       {list.length ? <div className={styles.grid}>{list.map(r => (
         <article key={r.id} className={styles.card}>
           <div className={styles.cat}><span>{CATS[r.category]} · {r.servings} portions</span>
-            <button className={styles.fav} type="button" aria-pressed={favs.has(r.id)} aria-label="Favori" onClick={() => toggleFav(r.id)}>{favs.has(r.id) ? "★" : "☆"}</button></div>
+            <button className={styles.fav} type="button" aria-pressed={favs.has(r.id)} aria-label="Favori" onClick={() => toggleFav(r.id)}><Star size={20} className="ic" fill={favs.has(r.id) ? "currentColor" : "none"} aria-hidden="true" /></button></div>
           <h3>{r.title}</h3>
           <NutrLine n={nutr(r.id)} />
           <Badges r={r} n={nutr(r.id)} />

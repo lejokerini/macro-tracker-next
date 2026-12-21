@@ -1,11 +1,12 @@
 "use client";
 
+import { X } from "lucide-react";
 export type MacroKind = "protein" | "carbs" | "fat";
 
 const CONTENT: Record<MacroKind, { title: string; color: string; kcal: string; intro: string; types: { name: string; desc: string }[]; tip: string; refs: string }> = {
   protein: {
     title: "Protéines",
-    color: "#2f6b2f",
+    color: "var(--ml-prot)",
     kcal: "4 kcal / g",
     intro: "Elles construisent et réparent les muscles, la peau, les cheveux et fabriquent enzymes et hormones. C'est le macro clé pour progresser et garder du muscle, surtout en sèche.",
     types: [
@@ -17,7 +18,7 @@ const CONTENT: Record<MacroKind, { title: string; color: string; kcal: string; i
   },
   carbs: {
     title: "Glucides",
-    color: "#f3a52c",
+    color: "var(--ml-carb)",
     kcal: "4 kcal / g",
     intro: "Le carburant principal du corps et du cerveau, surtout à l'effort. Ce sont eux qu'on augmente quand on veut prendre de la masse.",
     types: [
@@ -30,7 +31,7 @@ const CONTENT: Record<MacroKind, { title: string; color: string; kcal: string; i
   },
   fat: {
     title: "Lipides",
-    color: "#8a6bd1",
+    color: "var(--ml-fat)",
     kcal: "9 kcal / g",
     intro: "Indispensables aux hormones, au cerveau et à l'absorption des vitamines A, D, E et K. Très caloriques, donc à doser, mais jamais à supprimer.",
     types: [
@@ -46,7 +47,7 @@ const CONTENT: Record<MacroKind, { title: string; color: string; kcal: string; i
 const CONTENT_ES: Record<MacroKind, { title: string; color: string; kcal: string; intro: string; types: { name: string; desc: string }[]; tip: string; refs: string }> = {
   protein: {
     title: "Proteínas",
-    color: "#2f6b2f",
+    color: "var(--ml-prot)",
     kcal: "4 kcal / g",
     intro: "Construyen y reparan los músculos, la piel y el cabello, y fabrican enzimas y hormonas. Es el macro clave para progresar y mantener músculo, sobre todo en definición.",
     types: [
@@ -58,7 +59,7 @@ const CONTENT_ES: Record<MacroKind, { title: string; color: string; kcal: string
   },
   carbs: {
     title: "Carbohidratos",
-    color: "#f3a52c",
+    color: "var(--ml-carb)",
     kcal: "4 kcal / g",
     intro: "El combustible principal del cuerpo y del cerebro, sobre todo al hacer ejercicio. Son los que se aumentan cuando se busca ganar volumen.",
     types: [
@@ -71,7 +72,7 @@ const CONTENT_ES: Record<MacroKind, { title: string; color: string; kcal: string
   },
   fat: {
     title: "Grasas",
-    color: "#8a6bd1",
+    color: "var(--ml-fat)",
     kcal: "9 kcal / g",
     intro: "Indispensables para las hormonas, el cerebro y la absorción de las vitaminas A, D, E y K. Muy calóricas, hay que dosificarlas, pero nunca eliminarlas.",
     types: [
@@ -92,7 +93,7 @@ export default function MacroInfoModal({ macro, onClose, lang = "fr" }: { macro:
       <div className="snap-modal" onClick={(e) => e.stopPropagation()}>
         <div className="snap-head">
           <h2><span className="legend-dot" style={{ background: c.color, marginRight: 8 }} />{c.title}</h2>
-          <button className="snap-close" onClick={onClose} aria-label="Fermer">✕</button>
+          <button className="snap-close" onClick={onClose} aria-label="Fermer"><X size={20} className="ic" aria-hidden="true" /></button>
         </div>
         <p className="macro-info-kcal" style={{ color: c.color }}>{c.kcal}</p>
         <p className="macro-info-intro">{c.intro}</p>

@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { DietType, Food, MealType, Recipe } from "@/lib/types";
 import { findFood, searchFoods } from "@/lib/food-engine";
@@ -87,7 +88,7 @@ export default function CreateRecipeModal({
       <div className="snap-modal">
         <div className="snap-head">
           <h2>{tr("cr.title")}</h2>
-          <button className="snap-close" onClick={close} aria-label={tr("common.close")}>✕</button>
+          <button className="snap-close" onClick={close} aria-label={tr("common.close")}><X size={20} className="ic" aria-hidden="true" /></button>
         </div>
 
         <div className="grid" style={{ marginTop: 6 }}>
@@ -120,7 +121,7 @@ export default function CreateRecipeModal({
                   <div className="row" style={{ gap: 6 }}>
                     <input type="text" inputMode="decimal" value={editFoodId === i.foodId ? editQtyText : String(i.qty)} onFocus={(e) => { setEditFoodId(i.foodId); setEditQtyText(String(i.qty)); e.currentTarget.select(); }} onBlur={() => setEditFoodId(null)} onChange={(e) => { const t = e.target.value; setEditQtyText(t); if (t.trim() === "") return; const n = Number(t.replace(",", ".")); if (Number.isFinite(n)) updateQty(i.foodId, Math.max(0, n)); }} style={{ width: 80, textAlign: "center" }} />
                     <span className="unit-pill">g</span>
-                    <button className="btn danger" onClick={() => removeIngredient(i.foodId)}>✕</button>
+                    <button className="btn danger icon" aria-label={tr("common.delete")} onClick={() => removeIngredient(i.foodId)}><X size={20} className="ic" aria-hidden="true" /></button>
                   </div>
                 </div>
               );

@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useState } from "react";
 import { makeT } from "@/lib/i18n";
 
@@ -56,7 +57,7 @@ export default function BodyFatModal({
       <div className="snap-modal">
         <div className="snap-head">
           <h2>{tr("bf.title")}</h2>
-          <button className="snap-close" onClick={onClose} aria-label={tr("common.close")}>✕</button>
+          <button className="snap-close" onClick={onClose} aria-label={tr("common.close")}><X size={20} className="ic" aria-hidden="true" /></button>
         </div>
 
         <p className="muted">{tr("bf.method")}</p>

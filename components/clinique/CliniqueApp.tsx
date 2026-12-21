@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft, Check as CheckIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import styles from "@/app/clinique/clinique.module.css";
@@ -40,7 +41,7 @@ function Lv({ l }: { l: number }) {
   return <span className={cx(styles.lv, [styles.l1, styles.l2, styles.l3][l])}>{label}</span>;
 }
 function Ev({ ev }: { ev: Evidence }) {
-  if (ev === "v") return <span className={cx(styles.ev, styles.evv)}>✔ Testé</span>;
+  if (ev === "v") return <span className={cx(styles.ev, styles.evv)}><CheckIcon size={14} className="ic" aria-hidden="true" /> Testé</span>;
   if (ev === "r") return <span className={cx(styles.ev, styles.evr)}>◆ Recommandé</span>;
   return <span className={cx(styles.ev, styles.evp)}>○ Préliminaire</span>;
 }
@@ -93,7 +94,7 @@ export default function CliniqueApp() {
   return (
     <div className={styles.root}>
       <header className={styles.top}>
-        <Link href="/app" className={styles.back} aria-label="Retour à Macrolens">←</Link>
+        <Link href="/app" className={styles.back} aria-label="Retour à Macrolens"><ArrowLeft size={20} className="ic" aria-hidden="true" /></Link>
         <div className={styles.ti}><b>Coach Clinique</b><small>{online ? "Consignes sourcées · 3 niveaux" : "Hors connexion · tout fonctionne"}</small></div>
         <button type="button" className={styles.stopbtn} onClick={() => go("securite")}>Signes d&apos;arrêt</button>
       </header>

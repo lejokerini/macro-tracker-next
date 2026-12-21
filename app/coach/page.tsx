@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#2F57A8",
+  themeColor: "#12331a",
 };
 
 export default function CoachPage() {

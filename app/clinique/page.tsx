@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#00a86b",
+  themeColor: "#12331a",
 };
 
 export default function CliniquePage() {

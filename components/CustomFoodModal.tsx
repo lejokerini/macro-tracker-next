@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useState } from "react";
 import type { Food } from "@/lib/types";
 import { makeT } from "@/lib/i18n";
@@ -37,7 +38,7 @@ export default function CustomFoodModal({
       <div className="snap-modal">
         <div className="snap-head">
           <h2>{editing ? tr("cf.editTitle") : mode === "list" ? tr("cf.listTitle") : tr("cf.newTitle")}</h2>
-          <button className="snap-close" onClick={onClose} aria-label={tr("common.close")}>✕</button>
+          <button className="snap-close" onClick={onClose} aria-label={tr("common.close")}><X size={20} className="ic" aria-hidden="true" /></button>
         </div>
 
         {mode === "list" && (

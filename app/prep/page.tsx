@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#2D6A4D",
+  themeColor: "#12331a",
 };
 
 export default function PrepPage() {

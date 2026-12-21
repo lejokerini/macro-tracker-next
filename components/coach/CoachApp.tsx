@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import styles from "@/app/muscu/muscu.module.css";
@@ -64,7 +65,7 @@ export default function CoachApp() {
       <header className={styles.top}>
         <div className={cx(styles.wrap, styles.topbar)}>
           <div className={styles.brand}>
-            <Link href="/app" className={styles.back} aria-label="Retour à Macrolens">←</Link>
+            <Link href="/app" className={styles.back} aria-label="Retour à Macrolens"><ArrowLeft size={20} className="ic" aria-hidden="true" /></Link>
             <h1>Espace coach</h1><span>suivi des séances et de la nutrition</span>
           </div>
           <nav className={styles.tabs} aria-label="Sections">
@@ -180,7 +181,7 @@ function ClientDetail({ id, call, back }: { id: string; call: Call; back: () => 
                 {w.minutes > 0 && <span className={styles.pill}>{w.minutes} min</span>}
                 <span className={styles.pill}>{w.sets} séries</span>
                 {w.volume > 0 && <span className={styles.pill}>{formatTonnage(w.volume)}</span>}
-                {w.records > 0 && <span className={cx(styles.pill, styles.good)}>🏆 {w.records}</span>}
+                {w.records > 0 && <span className={cx(styles.pill, styles.good)}><Trophy size={14} className="ic" aria-label="Records" /> {w.records}</span>}
               </span>
             </div>
           ))}
