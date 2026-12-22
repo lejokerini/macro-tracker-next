@@ -763,7 +763,8 @@ export default function MacroTrackerApp() {
   const go = (t: Tab) => { setTab(t); setMenuOpen(false); window.scrollTo(0, 0); };
   const navCount: Partial<Record<Tab, number>> = { catalogue: CIQUAL_FOOD_COUNT, recettes: state.recipes.length };
   const tabTitle = tr((NAV.flatMap(g => g.items).find(i => i.tab === tab) ?? NAV[0].items[0]).label);
-  const dateLabel = new Date(date + "T12:00:00").toLocaleDateString(lang === "es" ? "es-ES" : "fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  // La page est générée à l'avance : la date du jour ne peut s'écrire qu'une fois dans le navigateur.
+  const dateLabel = !recapChecked ? "\u00a0" : new Date(date + "T12:00:00").toLocaleDateString(lang === "es" ? "es-ES" : "fr-FR", { weekday: "long", day: "numeric", month: "long" });
   const themeLabel = theme === "dark" ? tr("theme.lightFull") : tr("theme.darkFull");
   const ThemeIcon = theme === "dark" ? Sun : Moon;
 
