@@ -1,5 +1,7 @@
 import { rawFoods } from "@/data/raw-foods";
 import { extraFoodSeeds } from "@/data/extra-foods";
+import { CIQUAL_ENERGY } from "@/data/ciqual-energy";
+import { num } from "@/lib/format";
 import type { DietType, Food, Store } from "@/lib/types";
 
 export const STORES: Record<Store, { label: string; factor: number }> = {
@@ -12,7 +14,7 @@ export const STORES: Record<Store, { label: string; factor: number }> = {
   monoprix: { label: "Monoprix", factor: 1.28 },
 };
 
-const CATEGORY_BASE_PRICE: Record<string, number> = {
+export const CATEGORY_BASE_PRICE: Record<string, number> = {
   "Céréales & Pain": 3.0,
   "Fruits & Légumes": 3.8,
   "Viandes, Poissons & Protéines": 13.5,
@@ -35,7 +37,7 @@ const PRICE_OVERRIDES: Record<string, number> = {
 };
 
 function stripEmoji(cat: string) { return cat.replace(/^[^\p{L}\p{N}]+\s*/u, "").trim(); }
-export function normalizeFoodText(s: string) { return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+export function normalizeFoodText(s: string) { return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe"); }
 
 // Synonymes, abr\u00e9viations et termes r\u00e9gionaux FR : la cl\u00e9 (d\u00e9j\u00e0 normalis\u00e9e) est remplac\u00e9e
 // par le terme canonique avant la recherche, pour retrouver l'aliment m\u00eame si l'on tape autrement.
@@ -64,6 +66,7 @@ export function inferAllergens(name: string): string[] {
   if (/oeuf|œuf|mayonnaise/.test(n)) a.add("oeufs");
   if (/tofu|tempeh|soja|miso|edamame/.test(n)) a.add("soja");
   if (/amande|noisette|noix|pistache|pecan|cajou|bresil|pignon|chataigne/.test(n)) a.add("fruits_a_coque");
+  if (/cacahuete|arachide|peanut/.test(n)) a.add("arachide");
   if (/saumon|thon|cabillaud|colin|truite|maquereau|sardine|hareng|merlu|sole|raie|surimi|anchois|poisson/.test(n)) a.add("poisson");
   if (/crevette|gambas|langoustine|crabe|homard|langouste/.test(n)) a.add("crustaces");
   if (/moule|huitre|calamar|poulpe|saint-jacques|escargot/.test(n)) a.add("mollusques");
@@ -603,18 +606,18 @@ export function formatQuantity(food: Food | undefined, baseQty: number, displayQ
   if (!food) return `${baseQty} g`;
   if (displayUnit === "piece" && typeof displayQty === "number") {
     const label = food.servingLabel || "pièce";
-    return `${displayQty} ${displayQty > 1 ? `${label}s` : label} ≈ ${Math.round(baseQty)} g`;
+    return `${num(displayQty, 2)} ${displayQty >= 2 ? `${label}s` : label} ≈ ${Math.round(baseQty)} g`;
   }
   if ((displayUnit === "cl" || displayUnit === "ml") && typeof displayQty === "number") {
-    return `${displayQty} ${displayUnit} ≈ ${Math.round(baseQty)} g`;
+    return `${num(displayQty, 1)} ${displayUnit} ≈ ${Math.round(baseQty)} g`;
   }
   const unit = displayUnit || food.unit;
   if (unit === "piece" || (!displayUnit && isPieceInput(food))) {
     const pieces = baseQty / estimateServingGrams(food);
     const label = food.servingLabel || "pièce";
-    return `${Number.isInteger(pieces) ? pieces : pieces.toFixed(1)} ${pieces > 1 ? `${label}s` : label} ≈ ${Math.round(baseQty)} g`;
+    return `${num(pieces, 1)} ${pieces >= 2 ? `${label}s` : label} ≈ ${Math.round(baseQty)} g`;
   }
-  return `${Math.round(baseQty * 10) / 10} ${unit}`;
+  return `${num(baseQty, 1)} ${unit}`;
 }
 
 function buildSearchIndex(list: Food[]) {
@@ -627,7 +630,7 @@ function buildSearchIndex(list: Food[]) {
 // Aliments « cœur » toujours présents (compléments, marques, base interne), légers, dans le bundle.
 const extraFoods: Food[] = extraFoodSeeds.map(makeFrFood);
 const coreFoods: Food[] = [...supplementFoods, ...brandedFoods, ...frCommonFoods, ...extraFoods, ...localFoods];
-// La base Ciqual (3 484 aliments) est chargée à la demande (import dynamique) pour alléger l'ouverture.
+// Ciqual (3 484 aliments) et les produits de marque sont chargés à la demande (import dynamique) pour alléger l'ouverture.
 export let foods: Food[] = coreFoods;
 let foodById = new Map<string, Food>(foods.map(f => [f.id, f]));
 let foodSearchIndex = buildSearchIndex(foods);
@@ -710,12 +713,22 @@ export function makeCustomFood(input: CustomFoodInput): Food {
   } satisfies Food;
 }
 
+function completeEnergy(food: Food): Food {
+  const values = CIQUAL_ENERGY[food.ciqualCode ?? ""];
+  if (!values) return food;
+  const [kcal, protein, carbs, fat, fiber] = values;
+  return { ...food, macros: { kcal, protein, carbs, fat, fiber }, reliability: "estime", sourceRef: "Ciqual / Anses 2025. Calories absentes de la table officielle, calculées à partir de sa composition." };
+}
+
 export async function ensureCiqualLoaded(): Promise<boolean> {
   if (ciqualLoaded) return false;
   try {
-    const mod = await import("@/data/ciqual-foods.generated");
-    foods = [...coreFoods, ...mod.ciqualFoods];
-    foodById = new Map(foods.map(f => [f.id, f]));
+    const [{ ciqualFoods }, { brandFoods }] = await Promise.all([import("@/data/ciqual-foods.generated"), import("@/lib/brand-foods")]);
+    const ciqual = ciqualFoods.map(completeEnergy);
+    const coreBarcodes = new Set(coreFoods.map(f => f.barcode));
+    // Sans calories calculables, un aliment n'est plus proposé, mais reste lisible dans un ancien journal.
+    foods = [...coreFoods, ...ciqual.filter(f => CIQUAL_ENERGY[f.ciqualCode ?? ""] !== null), ...brandFoods.filter(f => !coreBarcodes.has(f.barcode))];
+    foodById = new Map([...foods, ...ciqual].map(f => [f.id, f]));
     foodSearchIndex = buildSearchIndex(foods);
     ciqualLoaded = true;
     return true;
@@ -723,6 +736,10 @@ export async function ensureCiqualLoaded(): Promise<boolean> {
     return false;
   }
 }
+
+// Produit de marque issu d'Open Food Facts (base ou scan) : classé après l'aliment générique du même nom,
+// sauf s'il fait déjà partie des aliments de l'utilisateur.
+const isScannedProduct = (food: Food) => food.id.startsWith("off_");
 
 function relevanceScore(food: Food, q: string) {
   if (!q) return food.source === "ciqual" ? 0 : 5;
@@ -738,7 +755,7 @@ function relevanceScore(food: Food, q: string) {
   // Priorité : aliments curés fiables (marque/interne vérifié) devant Ciqual officiel,
   // et estimations grossières reléguées en fin de liste.
   if (food.source === "manual" && food.reliability !== "estime") score -= 14;
-  else if (food.source === "openfoodfacts") score -= 12;
+  else if (food.source === "openfoodfacts") score += isScannedProduct(food) ? 10 : -12;
   else if (food.source === "ciqual") score -= 8;
   if (food.source === "estimated" || food.reliability === "estime") score += 8;
   if (food.reliability === "precis") score -= 5;
@@ -846,14 +863,16 @@ export function searchFoods(query: string, opts?: { category?: string; diet?: Di
     .map(x => x.f)
     // Score = le meilleur (plus bas) entre la requête tapée et sa forme canonique,
     // pour ne pas pénaliser une correspondance directe quand un synonyme est appliqué.
-    .sort((a, b) => scoreFood(a, q, qx) - scoreFood(b, q, qx) || a.name.localeCompare(b.name, "fr"))
+    .map(f => ({ f, score: scoreFood(f, q, qx) - (extraIds.has(f.id) ? 22 : 0) }))
+    .sort((a, b) => a.score - b.score || a.f.name.localeCompare(b.f.name, "fr"))
+    .map(x => x.f)
     .concat(fuzzy);
   // Dédoublonnage : on ne garde que la première occurrence (la mieux classée) par nom normalisé,
   // pour éviter que des entrées Ciqual quasi identiques ne noient la liste.
   const seen = new Set<string>();
   const out: Food[] = [];
   for (const f of sorted) {
-    const key = normalizeFoodText(f.name);
+    const key = normalizeFoodText(isScannedProduct(f) ? `${f.name}|${f.brand}` : f.name);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(f);

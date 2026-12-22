@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "@/app/muscu/muscu.module.css";
 import BodyMap, { type Level } from "@/components/muscu/BodyMap";
+import { updateMuscu } from "@/lib/cloud-sync";
 import { createBrowserSupabaseClient } from "@/lib/supabase";
 import { nextInProgram, planWorkout, plannedItem, programWeekCount } from "@/lib/muscu-progress";
 import { EMPTY_MUSCU, hasMuscu, mergeMuscu, readLocalMuscu, sameMuscu, writeLocalMuscu, type MuscuData } from "@/lib/muscu-sync";
@@ -142,16 +143,12 @@ export default function MuscuApp() {
     if (!supabase || !userId) return;
     setCloud("syncing");
     try {
-      const { data: row, error } = await supabase.from("app_states").select("data").eq("user_id", userId).maybeSingle();
-      if (error) throw error;
-      const remoteDoc = (row?.data ?? {}) as Record<string, unknown>;
-      const remote = remoteDoc.muscu as Partial<MuscuData> | undefined;
-      const merged = mergeMuscu(local, remote);
-      if (!sameMuscu(merged, local)) { setDataState(merged); writeLocalMuscu(localStorage, merged); }
-      if ((!remote || !sameMuscu(merged, mergeMuscu(remote, null))) && hasMuscu(merged)) {
-        const { error: e2 } = await supabase.from("app_states").upsert({ user_id: userId, data: { ...remoteDoc, muscu: merged }, updated_at: new Date().toISOString() });
-        if (e2) throw e2;
-      }
+      const error = await updateMuscu(supabase, userId, remote => {
+        const merged = mergeMuscu(local, remote);
+        if (!sameMuscu(merged, local)) { setDataState(merged); writeLocalMuscu(localStorage, merged); }
+        return (!remote || !sameMuscu(merged, mergeMuscu(remote, null))) && hasMuscu(merged) ? merged : null;
+      });
+      if (error) throw new Error(error);
       setCloud("ok");
     } catch { setCloud("error"); }
   }, [supabase, userId]);

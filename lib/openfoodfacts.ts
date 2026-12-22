@@ -110,11 +110,16 @@ function queryVariants(query: string) {
 function defaultPrices(priceKg = 7): Record<Store, number> {
   return Object.keys(STORES).reduce((acc, store) => ({ ...acc, [store]: +(priceKg * STORES[store as Store].factor).toFixed(2) }), {} as Record<Store, number>);
 }
+// Noms d'allergènes d'Open Food Facts (en anglais) -> ceux du profil, sinon le filtre d'allergies les laisse passer.
+const ALLERGEN_KEYS: Record<string, string> = {
+  milk: "lait", eggs: "oeufs", soybeans: "soja", nuts: "fruits_a_coque", peanuts: "arachide", fish: "poisson",
+  crustaceans: "crustaces", molluscs: "mollusques", "sesame-seeds": "sesame", mustard: "moutarde", celery: "celeri",
+};
 function mapOffAllergens(product: OpenFoodFactsProduct) {
   const tags = product.allergens_tags ?? [];
   const names = tags.map(t => t.replace(/^.*:/, ""));
   const text = `${product.product_name_fr || product.product_name || ""} ${product.generic_name_fr || product.generic_name || ""} ${names.join(" ")}`;
-  return Array.from(new Set([...inferAllergens(text), ...names.map(x => x.replace(/-/g, "_"))]));
+  return Array.from(new Set([...inferAllergens(text), ...names.map(x => ALLERGEN_KEYS[x] ?? x.replace(/-/g, "_"))]));
 }
 function imageFor(product: OpenFoodFactsProduct) {
   return product.image_front_small_url || product.image_front_url || product.image_small_url || product.image_url || undefined;
@@ -136,16 +141,6 @@ function servingGrams(product: OpenFoodFactsProduct) {
 }
 function packageGrams(product: OpenFoodFactsProduct) {
   return parseGramsFromText(product.quantity) || undefined;
-}
-function inferIcon(product: OpenFoodFactsProduct) {
-  const text = `${product.product_name_fr || product.product_name || ""} ${product.brands || ""} ${product.categories || ""}`.toLowerCase();
-  if (/biscuit|cookie|oreo|gâteau|gateau|cake|barre|prince|granola|lu/.test(text)) return "🍪";
-  if (/céréale|cereale|muesli|chocapic/.test(text)) return "🥣";
-  if (/yaourt|yogourt|skyr|fromage blanc|dessert lact/.test(text)) return "🥛";
-  if (/boisson|soda|jus|drink|coca/.test(text)) return "🥤";
-  if (/whey|protein|protéine|proteine|gainer/.test(text)) return "🥤";
-  if (/pizza|plat préparé|plat prepare|pasta|pâte|pates/.test(text)) return "🍕";
-  return "🏷️";
 }
 function priceGuess(product: OpenFoodFactsProduct) {
   const text = `${product.product_name_fr || product.product_name || ""} ${product.categories || ""}`.toLowerCase();
@@ -288,7 +283,6 @@ export function openFoodFactsProductToFood(product: OpenFoodFactsProduct): Food 
     barcode: product.code,
     brand: product.brands,
     aliases: [product.code, product.brands, product.generic_name_fr, product.generic_name].filter(Boolean) as string[],
-    icon: inferIcon(product),
     imageUrl: imageFor(product),
     servingLabel: gramsPerServing ? "portion" : undefined,
     servingGrams: gramsPerServing,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { ensureCiqualLoaded, estimateServingGrams, findFood, findFoodByBarcode, foods, formatQuantity, isCustomFood, isPieceInput, quantityToNutritionGrams, registerUserFoods, searchFoods, STORES } from "@/lib/food-engine";
 import { buildWeeklyReport } from "@/lib/report";
@@ -14,6 +14,11 @@ import { prepRecipes } from "@/data/prep-recipes";
 import { createBrowserSupabaseClient } from "@/lib/supabase";
 import OpenGymLink from "@/components/OpenGymLink";
 import { hasMuscu, mergeMuscu, readLocalMuscu, writeLocalMuscu, type MuscuData } from "@/lib/muscu-sync";
+import { BROKEN_KEY, readBase, readLocalPrep, STORAGE_KEY, SYNC_BASE_KEY, writeJson, writeLocalPrep } from "@/lib/app-storage";
+import { mergeDocs, syncBase, type PrepSync, type SyncDoc } from "@/lib/cloud-merge";
+import { syncCloud } from "@/lib/cloud-sync";
+import { isoDay, plausibleWeight, rollDay, stepLog, type LogUnit } from "@/lib/journal";
+import { recipeFood } from "@/lib/recipe-food";
 import Link from "next/link";
 import { Apple, ArrowLeft, Camera, ChevronRight, CirclePlus, Coffee, Cookie, Droplets, Eye, EyeOff, Flame, Globe, House, Menu, Moon, NotebookPen, Plus, Scale, ScanBarcode, Soup, Star, Sun, Utensils, UtensilsCrossed, X } from "lucide-react";
 import { NAV, type Tab } from "@/components/nav-items";
@@ -23,7 +28,7 @@ import ProgramList from "@/components/ProgramList";
 import ShoppingList from "@/components/ShoppingList";
 import { dayLabel, num } from "@/lib/format";
 import type { MicroKey } from "@/lib/micros";
-import { BmiInfoModal, CaloriesInfoModal, cleanNumber, foodIcon, HistoryChart, HydrationInfoModal, MetabolismInfoModal, MicroDetailModal, MicroInline, MicroPanel, ProductCard, ProductResults, ProgressRing, QuantityPicker, sourceLabel, bmiCategory, TdeeSparkline, WeightChart } from "@/components/app-widgets";
+import { BmiInfoModal, CaloriesInfoModal, cleanNumber, FoodPicture, HistoryChart, HydrationInfoModal, MetabolismInfoModal, MicroDetailModal, MicroInline, MicroPanel, ProductCard, ProductResults, ProgressRing, QuantityPicker, sourceLabel, bmiCategory, TdeeSparkline, WeightChart } from "@/components/app-widgets";
 import { searchOpenFoodFacts } from "@/lib/openfoodfacts";
 import dynamic from "next/dynamic";
 import type { MacroKind } from "@/components/MacroInfoModal";
@@ -33,13 +38,12 @@ import type { DietType, Food, MealLogItem, MealType, PantryItem, Profile, Progra
 
 type State = { profiles: Profile[]; activeProfileId?: string; logs: MealLogItem[]; pantry: PantryItem[]; weights: WeightLog[]; recipes: Recipe[]; program: ProgramMeal[]; offFoods: Food[]; favorites: string[]; water: Record<string, number>; premium?: boolean; lang?: Lang };
 
-const STORAGE_KEY = "macro-tracker-next-v3";
 const MEALS: MealType[] = ["Petit-déjeuner", "Déjeuner", "Dîner", "Collation"];
 const CATALOG_PAGE = 40;
 const FOOD_STATES: Partial<Record<Food["state"], string>> = { brut: "Brut", cuit: "Cuit", egoutte: "Égoutté", prepare: "Préparé" };
 const MEAL_ICONS: Record<MealType, typeof Coffee> = { "Petit-déjeuner": Coffee, "Déjeuner": Utensils, "Dîner": Soup, "Collation": Cookie };
-const ALLERGENS = ["gluten","lait","oeufs","soja","fruits_a_coque","poisson","crustaces","mollusques","sesame","graines","moutarde","celeri","alcool"];
-const ALLERGEN_LABELS: Record<string,string> = { gluten:"Gluten", lait:"Lait", oeufs:"Œufs", soja:"Soja", fruits_a_coque:"Fruits à coque", poisson:"Poisson", crustaces:"Crustacés", mollusques:"Mollusques", sesame:"Sésame", graines:"Graines & pépins", moutarde:"Moutarde", celeri:"Céleri", alcool:"Alcool" };
+const ALLERGENS = ["gluten","lait","oeufs","soja","fruits_a_coque","arachide","poisson","crustaces","mollusques","sesame","graines","moutarde","celeri","alcool"];
+const ALLERGEN_LABELS: Record<string,string> = { gluten:"Gluten", lait:"Lait", oeufs:"Œufs", soja:"Soja", fruits_a_coque:"Fruits à coque", arachide:"Arachide", poisson:"Poisson", crustaces:"Crustacés", mollusques:"Mollusques", sesame:"Sésame", graines:"Graines & pépins", moutarde:"Moutarde", celeri:"Céleri", alcool:"Alcool" };
 // Recettes fournies avec l'appli (base Macrolens + Prep Semaine). Celles qui manquent dans une
 // sauvegarde plus ancienne y sont ajoutées, sans toucher aux recettes perso.
 const builtInRecipes: Recipe[] = [...seedRecipes, ...prepRecipes];
@@ -52,10 +56,16 @@ const emptyState: State = { profiles: [], logs: [], pantry: [], weights: [], rec
 function hasUserData(state: State) {
   return state.profiles.length > 0 || state.logs.length > 0 || state.pantry.length > 0 || state.weights.length > 0 || state.program.length > 0;
 }
-function stateForCloud(state: State) {
-  // Les séances de musculation (page /muscu) voyagent dans la même sauvegarde.
-  const muscu = typeof window === "undefined" ? null : readLocalMuscu(localStorage);
-  return { ...state, recipes: withBuiltInRecipes(state.recipes), ...(muscu && hasMuscu(muscu) ? { muscu } : {}) };
+// Sauvegarde complète : l'appli, plus le planning Prep semaine et les séances de musculation,
+// qui ont leurs propres clés sur l'appareil.
+type Backup = State & { prep?: PrepSync; muscu?: Partial<MuscuData>; savedAt?: string };
+function stateToDoc(state: State): State & SyncDoc {
+  return { ...state, recipes: withBuiltInRecipes(state.recipes), prep: typeof window === "undefined" ? undefined : readLocalPrep(localStorage) };
+}
+function stateFromDoc(doc: Partial<Backup>): State {
+  const { prep: _prep, muscu: _muscu, savedAt: _savedAt, ...rest } = doc;
+  const merged = { ...emptyState, ...rest };
+  return { ...merged, profiles: migrateGoals(merged.profiles), recipes: withBuiltInRecipes(merged.recipes) };
 }
 function migrateGoals(profiles: Profile[] = []): Profile[] {
   return profiles.map(p => ((p as unknown as { goal: string }).goal === "lean_bulk" ? { ...p, goal: "prise_masse" } : p));
@@ -70,8 +80,8 @@ function currentFasting(p?: Profile): string {
 
 
 function uid(prefix="id") { return `${prefix}_${crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)}`; }
-function isoLocal(d: Date) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
-function today() { return isoLocal(new Date()); }
+const isoLocal = isoDay;
+function today() { return isoDay(new Date()); }
 function frNum(v: FormDataEntryValue | string | null | undefined, fallback: number) {
   const x = Number(String(v ?? "").replace(",", ".").trim());
   return Number.isFinite(x) ? x : fallback;
@@ -183,6 +193,9 @@ export default function MacroTrackerApp() {
   const [selectedRecipeId, setSelectedRecipeId] = useState(seedRecipes[0]?.id || "");
   const [recipeServings, setRecipeServings] = useState(1);
   const [servingsText, setServingsText] = useState("");
+  // Ce qu'on mange (et pas ce qu'on prépare) : une portion par défaut, au repas de la recette.
+  const [eatenPortions, setEatenPortions] = useState(1);
+  const [eatenMeal, setEatenMeal] = useState<MealType | null>(null);
   const [servingsFocused, setServingsFocused] = useState(false);
   const [checkedRecipeItems, setCheckedRecipeItems] = useState<Record<string, boolean>>({});
   const [offResults, setOffResults] = useState<Food[]>([]);
@@ -228,8 +241,13 @@ export default function MacroTrackerApp() {
   const [autoSync, setAutoSync] = useState(true);
   const [lastCloudSaveAt, setLastCloudSaveAt] = useState<string>("");
   const [cloudHydrated, setCloudHydrated] = useState(false);
+  // Rien n'est enregistré ni synchronisé tant que les données de l'appareil ne sont pas relues.
+  const [loaded, setLoaded] = useState(false);
+  const stateRef = useRef(state);
+  useEffect(() => { stateRef.current = state; }, [state]);
+  const syncing = useRef(false);
+  const syncAgain = useRef(false);
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const suppressNextAutoSave = useRef(false);
 
   const dynamicFoods = useMemo(() => {
     const map = new Map<string, Food>();
@@ -306,17 +324,31 @@ export default function MacroTrackerApp() {
 
   useEffect(() => {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if(raw) {
-      try {
-        const parsed = JSON.parse(raw);
-        const merged = { ...emptyState, ...parsed, recipes: withBuiltInRecipes(parsed.recipes) };
-        setState({ ...merged, profiles: migrateGoals(merged.profiles) });
-      } catch {}
-    }
+    if (raw) {
+      try { setState(stateFromDoc(JSON.parse(raw))); } catch {
+        // Sauvegarde illisible : on la met de côté, et la prochaine synchronisation ne supprime rien.
+        try { localStorage.setItem(BROKEN_KEY, raw); localStorage.removeItem(SYNC_BASE_KEY); } catch {}
+      }
+    } else localStorage.removeItem(SYNC_BASE_KEY);
     const rawAutoSync = localStorage.getItem(`${STORAGE_KEY}:autoSync`);
     if (rawAutoSync) setAutoSync(rawAutoSync !== "false");
+    setLoaded(true);
+    // Un autre onglet a enregistré (autre fenêtre, page Prep semaine) : on reprend ses données.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      try { setState(stateFromDoc(JSON.parse(e.newValue))); } catch {}
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
-  useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }, [state]);
+  useEffect(() => {
+    if (!loaded) return;
+    const json = JSON.stringify(state);
+    if (json === localStorage.getItem(STORAGE_KEY)) return;
+    // Sans enregistrement local, les empreintes ne valent plus rien : ce qui manque passerait pour supprimé.
+    if (!writeJson(localStorage, STORAGE_KEY, state)) { localStorage.removeItem(SYNC_BASE_KEY); if (!writeJson(localStorage, STORAGE_KEY, state)) showToast(tr("save.full")); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, loaded]);
   useEffect(() => { localStorage.setItem(`${STORAGE_KEY}:autoSync`, String(autoSync)); }, [autoSync]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -326,6 +358,21 @@ export default function MacroTrackerApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  // Appli restée ouverte la nuit : « aujourd'hui » suit le calendrier.
+  const lastToday = useRef(today());
+  useEffect(() => {
+    const check = () => {
+      const now = today(), before = lastToday.current;
+      if (now === before) return;
+      lastToday.current = now;
+      setDate(d => rollDay(d, before, now));
+      setCopyDate(d => rollDay(d, before, now));
+    };
+    const timer = setInterval(check, 30_000);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", check); window.removeEventListener("focus", check); };
   }, []);
   useEffect(() => { try { setRecapSeen(localStorage.getItem("macrolens-recap-seen")); } catch {} setRecapChecked(true); }, []);
   useEffect(() => {
@@ -347,7 +394,9 @@ export default function MacroTrackerApp() {
     return () => listener.subscription.unsubscribe();
   }, [supabase]);
 
-  const staticVisibleFoods = useMemo(() => searchFoods(query, { category, diet: activeProfile?.diet, excludeAllergens: activeProfile?.allergies, extra: query.trim() ? userSavedFoods : myFoods }), [query, category, activeProfile?.diet, activeProfile?.allergies, ciqualReady, userSavedFoods, myFoods]);
+  // La recherche passe après l'affichage de la frappe : le champ reste fluide sur un téléphone lent.
+  const searchQuery = useDeferredValue(query);
+  const staticVisibleFoods = useMemo(() => searchFoods(searchQuery, { category, diet: activeProfile?.diet, excludeAllergens: activeProfile?.allergies, extra: searchQuery.trim() ? userSavedFoods : myFoods }), [searchQuery, category, activeProfile?.diet, activeProfile?.allergies, ciqualReady, userSavedFoods, myFoods]);
   const pantryOptions = useMemo(() => searchFoods(pantryQuery, { diet: activeProfile?.diet, excludeAllergens: activeProfile?.allergies }).slice(0, 300), [pantryQuery, activeProfile?.diet, activeProfile?.allergies, ciqualReady]);
   const pantrySelectedObj = pantrySelectedFood ? findFoodAny(pantrySelectedFood) : undefined;
   useEffect(() => {
@@ -524,11 +573,15 @@ export default function MacroTrackerApp() {
     if (!confirm("Supprimer cette recette ?")) return;
     setState(s => ({ ...s, recipes: s.recipes.filter(r => r.id !== id) }));
   }
-  function addRecipeToJournal(recipe: Recipe) {
-    const factor = recipeServings / Math.max(1, recipe.servings);
-    const items: MealLogItem[] = recipe.ingredients.map(i => ({ id: uid("log"), foodId: i.foodId, qty: i.qty * factor, displayQty: i.qty * factor, displayUnit: "g", meal: recipe.mealType, date }));
-    setState(s => ({ ...s, logs: [...s.logs, ...items] }));
-    showToast(`Recette ajoutée : ${recipe.title}`);
+  // Une ligne « recette · n portions » : on note ce qu'on mange, pas tout le plat préparé.
+  async function addRecipeToJournal(recipe: Recipe) {
+    await ensureCiqualLoaded();
+    const food = recipeFood(recipe, findFoodAny) ?? recipeFood(recipe, findFood);
+    if (!food) { showToast(tr("rec.missingFood")); return; }
+    const portions = Math.max(0.5, eatenPortions);
+    const item: MealLogItem = { id: uid("log"), foodId: food.id, qty: Math.round(portions * food.servingGrams! * 10) / 10, displayQty: portions, displayUnit: "piece", meal: eatenMeal ?? recipe.mealType, date };
+    setState(s => ({ ...s, offFoods: (s.offFoods || []).some(f => f.id === food.id) ? s.offFoods : [...(s.offFoods || []), food], logs: [...s.logs, item] }));
+    showToast(`${tr("journal.addedTo")}${recipe.title} · ${formatQuantity(food, item.qty, portions, "piece").split(" ≈")[0]}`);
   }
   function addScannedItems(items: EditableScanItem[], mealForItems: MealType) {
     if (!items.length) return;
@@ -570,7 +623,7 @@ export default function MacroTrackerApp() {
   function openCustomFood(seed = "") { setCustomFoodSeed(seed); setCustomFoodOpen(true); }
   const weeklyReport = useMemo(() => buildWeeklyReport({ profile: activeProfile, logs: state.logs, weights: state.weights, targets, feeling: reportFeeling, lang: lang === "es" ? "es" : "fr" }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeProfile, state.logs, state.weights, targets?.kcal, targets?.protein, reportFeeling, lang, dynamicFoods]);
+    [activeProfile, state.logs, state.weights, targets?.kcal, targets?.protein, reportFeeling, lang, dynamicFoods, ciqualReady]);
   async function shareReport() {
     const text = weeklyReport.text;
     try {
@@ -603,14 +656,12 @@ export default function MacroTrackerApp() {
     toastTimer.current = setTimeout(() => setToast(""), 2600);
   }
   function removeLog(id: string) { setState(s => ({ ...s, logs: s.logs.filter(x=>x.id!==id) })); }
-  function adjustLog(log: MealLogItem, deltaDisplay: number) {
+  function adjustLog(log: MealLogItem, direction: 1 | -1) {
     const food = findFoodAny(log.foodId);
-    const isPiece = log.displayUnit === "piece";
-    const curDisplay = typeof log.displayQty === "number" ? log.displayQty : (isPiece && food ? log.qty / estimateServingGrams(food) : log.qty);
-    const nextDisplay = Math.max(0, Math.round((curDisplay + deltaDisplay) * 10) / 10);
-    if (nextDisplay <= 0) { removeLog(log.id); return; }
-    const baseQty = quantityToNutritionGrams(food, nextDisplay);
-    setState(s => ({ ...s, logs: s.logs.map(x => x.id === log.id ? { ...x, qty: baseQty, displayQty: nextDisplay } : x) }));
+    const unit: LogUnit = isPieceInput(food) ? "piece" : food?.unit === "ml" ? "ml" : "g";
+    const next = stepLog(log, direction, unit, estimateServingGrams(food));
+    if (!next) { removeLog(log.id); return; }
+    setState(s => ({ ...s, logs: s.logs.map(x => x.id === log.id ? { ...x, ...next } : x) }));
   }
   function duplicateDay(target: string) {
     const dayLogsNow = state.logs.filter(l => l.date === date);
@@ -670,6 +721,20 @@ export default function MacroTrackerApp() {
     const baseQty = quantityToNutritionGrams(food, q);
     setState(s => ({ ...s, offFoods: food.source === "openfoodfacts" && !(s.offFoods || []).some(f => f.id === food.id) ? [...(s.offFoods || []), food] : (s.offFoods || []), pantry: [...s.pantry, { id: uid("pantry"), foodId, qty: baseQty, unit: food.unit, displayQty: q, displayUnit: isPieceInput(food) ? "piece" : food.unit }] }));
   }
+  function submitWeight() {
+    const w = frNum(weightInput, 0);
+    if (!plausibleWeight(w)) { showToast(tr("w.implausible")); return; }
+    addWeight(w); setWeightInput("");
+  }
+  function removeWeight(w: WeightLog) {
+    if (!confirm(`${tr("w.deleteConfirm")} ${num(w.weightKg, 2)} kg (${dayLabel(w.date, lang)}) ?`)) return;
+    setState(s => ({ ...s, weights: s.weights.filter(x => x.id !== w.id) }));
+  }
+  function resetSection(key: "logs" | "weights" | "pantry", label: string) {
+    const n = state[key].length;
+    if (!n) { showToast(tr("acc.nothingToReset")); return; }
+    if (confirm(`${label} : ${tr("acc.resetConfirm").replace("{n}", String(n))}${session?.user ? ` ${tr("acc.resetCloud")}` : ""}`)) setState(s => ({ ...s, [key]: [] }));
+  }
   function addWeight(w: number) { setState(s => ({ ...s, weights: [...s.weights, { id: uid("weight"), date: today(), weightKg: w, note: "Pesée à jeun" }] })); }
   function addWater(ml: number) {
     setState(s => {
@@ -677,8 +742,26 @@ export default function MacroTrackerApp() {
       return { ...s, water: { ...(s.water || {}), [date]: Math.max(0, cur + ml) } };
     });
   }
-  function exportJson() { const blob = new Blob([JSON.stringify(state,null,2)], { type:"application/json" }); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="macro-tracker-backup.json"; a.click(); URL.revokeObjectURL(a.href); }
-  function importJson(file: File | null) { if(!file) return; file.text().then(t => { try { const parsed = JSON.parse(t); const merged = { ...emptyState, ...parsed }; setState({ ...merged, profiles: migrateGoals(merged.profiles) }); showToast("Sauvegarde importée."); } catch { showToast("Fichier invalide."); } }); }
+  function exportJson() {
+    const muscu = readLocalMuscu(localStorage);
+    const backup = { ...stateToDoc(state), ...(hasMuscu(muscu) ? { muscu } : {}) };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `macrolens-${today()}.json`; a.click(); URL.revokeObjectURL(a.href);
+  }
+  async function importJson(file: File | null) {
+    if (!file) return;
+    try {
+      const doc = JSON.parse(await file.text()) as Partial<Backup>;
+      if (!doc || typeof doc !== "object" || (!Array.isArray(doc.logs) && !Array.isArray(doc.profiles))) throw new Error("format");
+      if (hasUserData(state) && !confirm(tr("acc.importConfirm"))) return;
+      // Sans empreintes, ce qui manque dans le fichier n'est pas supprimé du cloud.
+      localStorage.removeItem(SYNC_BASE_KEY);
+      if (doc.muscu) writeLocalMuscu(localStorage, mergeMuscu(readLocalMuscu(localStorage), doc.muscu));
+      writeLocalPrep(localStorage, doc.prep);
+      setState(stateFromDoc(doc));
+      showToast(tr("acc.imported"));
+    } catch { showToast(tr("acc.importInvalid")); }
+  }
   async function signUp() {
     if (!supabase) { setAuthMessage("Supabase n'est pas encore configuré."); return; }
     setAuthMessage("Création du compte...");
@@ -708,59 +791,96 @@ export default function MacroTrackerApp() {
         await supabase.auth.signOut();
       }
     } catch {}
-    suppressNextAutoSave.current = true;
     setState(emptyState);
-    try { localStorage.removeItem(STORAGE_KEY); } catch {}
+    try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(SYNC_BASE_KEY); } catch {}
     showToast("Compte et données supprimés.");
   }
-  async function persistCloud(mode: "manual" | "auto" = "manual") {
-    if (!supabase || !session?.user) { setSyncStatus("Connecte-toi avant de sauvegarder dans le cloud."); return false; }
-    if (!hasUserData(state)) { if (mode === "manual") setSyncStatus("Rien à sauvegarder pour le moment."); return false; }
-    if (mode === "manual") setSyncStatus("Sauvegarde cloud en cours...");
-    const savedAt = new Date().toISOString();
-    // Les séances muscu peuvent avoir changé ailleurs (autre téléphone, séance envoyée par le coach) : on fusionne avant d'écrire.
-    const payload: Record<string, unknown> = stateForCloud(state);
-    const { data: current } = await supabase.from("app_states").select("data").eq("user_id", session.user.id).maybeSingle();
-    const remoteMuscu = (current?.data as { muscu?: Partial<MuscuData> } | null)?.muscu;
-    if (remoteMuscu) {
-      const merged = mergeMuscu(readLocalMuscu(localStorage), remoteMuscu);
-      writeLocalMuscu(localStorage, merged);
-      payload.muscu = merged;
+  // Fusionne l'appareil et le cloud, puis enregistre : jamais d'écriture sans avoir lu (voir lib/cloud-sync.ts).
+  async function persistCloud(mode: "manual" | "auto" = "manual"): Promise<boolean> {
+    if (!supabase || !session?.user) { setSyncStatus(tr("sync.needLogin")); return false; }
+    if (!loaded) return false;
+    if (syncing.current) { syncAgain.current = true; return false; }
+    const userId = session.user.id;
+    const stored = readBase(localStorage);
+    if (stored && stored.user !== userId && hasUserData(stateRef.current)) {
+      // Les données de l'appareil viennent d'un autre compte : on ne mélange rien sans le demander.
+      if (mode === "auto") { setSyncStatus(tr("sync.otherAccount")); return false; }
+      if (!confirm(tr("sync.otherAccountConfirm"))) return false;
     }
-    const { error } = await supabase.from("app_states").upsert({ user_id: session.user.id, data: payload, updated_at: savedAt });
-    if (error) { setSyncStatus(`Erreur cloud : ${error.message}`); return false; }
-    setLastCloudSaveAt(savedAt);
-    setSyncStatus(mode === "auto" ? `Auto-sauvegardé à ${new Date(savedAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}.` : "Sauvegarde cloud terminée.");
-    return true;
+    syncing.current = true;
+    if (mode === "manual") setSyncStatus(tr("sync.running"));
+    try {
+      const result = await syncCloud(supabase, userId, stored?.user === userId ? stored.base : null, {
+        read: () => stateToDoc(stateRef.current),
+        apply: (remote, base, merged) => {
+          writeLocalPrep(localStorage, merged.prep);
+          const next = (cur: State) => stateFromDoc(mergeDocs(stateToDoc(cur), remote, base));
+          stateRef.current = next(stateRef.current);
+          setState(next);
+        },
+        readMuscu: () => readLocalMuscu(localStorage),
+        writeMuscu: d => writeLocalMuscu(localStorage, d),
+      });
+      setCloudHydrated(true);
+      if (!result.ok) { setSyncStatus(`${tr("sync.error")}${result.error}`); return false; }
+      if (writeJson(localStorage, STORAGE_KEY, stateRef.current)) writeJson(localStorage, SYNC_BASE_KEY, { user: userId, base: result.base });
+      if (result.at) setLastCloudSaveAt(result.at);
+      const time = new Date().toLocaleTimeString(lang === "es" ? "es-ES" : "fr-FR", { hour: "2-digit", minute: "2-digit" });
+      setSyncStatus(mode === "manual" ? tr("sync.done") : `${tr("sync.autoAt")}${time}.`);
+      return true;
+    } catch (error) {
+      setSyncStatus(`${tr("sync.error")}${error instanceof Error ? error.message : ""}`);
+      return false;
+    } finally {
+      syncing.current = false;
+      if (syncAgain.current) { syncAgain.current = false; scheduleSync(); }
+    }
   }
+  function scheduleSync(delay = 1600) {
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    autoSaveTimer.current = setTimeout(() => { persistRef.current("auto"); }, delay);
+  }
+  const persistRef = useRef(persistCloud);
+  useEffect(() => { persistRef.current = persistCloud; });
   async function saveCloud() { await persistCloud("manual"); }
   async function fetchCloud(confirmBeforeReplace: boolean) {
-    if (!supabase || !session?.user) { setSyncStatus("Connecte-toi avant de charger la sauvegarde cloud."); return; }
-    if (confirmBeforeReplace && !confirm("Charger la sauvegarde cloud remplacera les données locales de ce navigateur. Continuer ?")) return;
-    setSyncStatus("Chargement cloud...");
+    if (!supabase || !session?.user) { setSyncStatus(tr("sync.needLogin")); return; }
+    if (confirmBeforeReplace && !confirm(tr("sync.replaceConfirm"))) return;
+    setSyncStatus(tr("sync.loading"));
     const { data, error } = await supabase.from("app_states").select("data, updated_at").eq("user_id", session.user.id).maybeSingle();
-    if (error) { setSyncStatus(`Erreur cloud : ${error.message}`); setCloudHydrated(true); return; }
-    if (!data?.data) { setSyncStatus("Aucune sauvegarde cloud trouvée pour ce compte."); setCloudHydrated(true); return; }
-    const { muscu, ...next } = data.data as State & { muscu?: Partial<MuscuData> };
-    if (muscu) writeLocalMuscu(localStorage, mergeMuscu(readLocalMuscu(localStorage), muscu));
-    suppressNextAutoSave.current = true;
-    setState({ ...emptyState, ...next, profiles: migrateGoals(next.profiles), recipes: withBuiltInRecipes(next.recipes) });
-    setLastCloudSaveAt(data.updated_at || "");
     setCloudHydrated(true);
-    setSyncStatus(`Sauvegarde cloud chargée${data.updated_at ? ` (${new Date(data.updated_at).toLocaleString("fr-FR")})` : ""}.`);
+    if (error) { setSyncStatus(`${tr("sync.error")}${error.message}`); return; }
+    if (!data?.data) { setSyncStatus(tr("sync.none")); return; }
+    const doc = data.data as Partial<Backup>;
+    if (doc.muscu) writeLocalMuscu(localStorage, mergeMuscu(readLocalMuscu(localStorage), doc.muscu));
+    writeLocalPrep(localStorage, doc.prep);
+    const next = stateFromDoc(doc);
+    setState(next);
+    if (writeJson(localStorage, STORAGE_KEY, next)) writeJson(localStorage, SYNC_BASE_KEY, { user: session.user.id, base: syncBase({ ...next, prep: doc.prep }) });
+    setLastCloudSaveAt(data.updated_at || "");
+    setSyncStatus(tr("sync.loaded"));
   }
   async function loadCloud() { await fetchCloud(true); }
+  // Auto-sauvegarde coupée : on ne lit le cloud que si l'appareil est vide.
   useEffect(() => {
-    if (!supabase || !session?.user || cloudHydrated || hasUserData(state)) return;
+    if (!supabase || !session?.user || !loaded || autoSync || cloudHydrated || hasUserData(state)) return;
     fetchCloud(false);
-  }, [supabase, session?.user?.id, cloudHydrated]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supabase, session?.user?.id, cloudHydrated, loaded, autoSync]);
   useEffect(() => {
-    if (!supabase || !session?.user || !autoSync || !hasUserData(state)) return;
-    if (suppressNextAutoSave.current) { suppressNextAutoSave.current = false; return; }
-    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
-    autoSaveTimer.current = setTimeout(() => { persistCloud("auto"); }, 1600);
+    if (!supabase || !session?.user || !autoSync || !loaded) return;
+    scheduleSync(cloudHydrated ? 1600 : 0);
     return () => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current); };
-  }, [state, autoSync, session?.user?.id, supabase]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, autoSync, session?.user?.id, supabase, loaded]);
+  // Retour sur l'appli : on récupère ce qui a été noté sur un autre appareil.
+  useEffect(() => {
+    if (!supabase || !session?.user || !autoSync || !loaded) return;
+    const onVisible = () => { if (document.visibilityState === "visible") scheduleSync(300); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supabase, session?.user?.id, autoSync, loaded]);
   useEffect(() => {
     let stored: string | null = null;
     try { stored = localStorage.getItem("calsnap-theme"); } catch {}
@@ -783,10 +903,10 @@ export default function MacroTrackerApp() {
   function resetRecipeTracking() { setCheckedRecipeItems({}); }
 
   function openRecipe(r: Recipe, servings = r.servings) {
-    setSelectedRecipeId(r.id); resetRecipeTracking(); setRecipeServings(servings); setRecipeOpen(true); setTab("recettes"); window.scrollTo(0, 0);
+    setSelectedRecipeId(r.id); resetRecipeTracking(); setRecipeServings(servings); setEatenPortions(1); setEatenMeal(null); setRecipeOpen(true); setTab("recettes"); window.scrollTo(0, 0);
   }
   const go = (t: Tab) => { setRecipeOpen(false); setTab(t); setMenuOpen(false); window.scrollTo(0, 0); };
-  const navCount: Partial<Record<Tab, number>> = { catalogue: CIQUAL_FOOD_COUNT, recettes: state.recipes.length };
+  const navCount: Partial<Record<Tab, number>> = { catalogue: ciqualReady ? foods.length : CIQUAL_FOOD_COUNT, recettes: state.recipes.length };
   const tabTitle = tr((NAV.flatMap(g => g.items).find(i => i.tab === tab) ?? NAV[0].items[0]).label);
   // La page est générée à l'avance : la date du jour ne peut s'écrire qu'une fois dans le navigateur.
   const dateLabel = !recapChecked ? "\u00a0" : dayLabel(date, lang);
@@ -802,7 +922,7 @@ export default function MacroTrackerApp() {
       <div className="side-foot">
         <button type="button" className="side-profile" onClick={()=>go("profil")}>
           {activeProfile ? <><strong>{activeProfile.firstName} {activeProfile.lastName}</strong><span>{tr("diet."+activeProfile.diet)} · {STORES[activeProfile.store].label} · {activeProfile.weeklyBudget} €/sem</span></> : <strong>{tr("onboarding.createProfile")}</strong>}
-          <span>{session?.user ? `Cloud connecté · auto-save ${autoSync ? "ON" : "OFF"}` : supabase ? "Cloud prêt · non connecté" : "Cloud non configuré"}</span>
+          <span>{session?.user ? `Cloud connecté · auto-save ${autoSync ? "ON" : "OFF"}` : !loaded || supabase ? "Cloud prêt · non connecté" : "Cloud non configuré"}</span>
         </button>
         <div className="side-tools">
           <select aria-label={tr("common.language")} value={lang} onChange={e=>setState(s=>({...s, lang: e.target.value as Lang}))}>{LANGS.map(l=><option key={l.code} value={l.code}>{l.label}</option>)}</select>
@@ -849,15 +969,15 @@ export default function MacroTrackerApp() {
     </form></div><div className="span-4 side-stack"><div className="card"><h3>{tr("prof.existing")}</h3><div className="list">{state.profiles.map(p=><div className="item" key={p.id}><div className="space"><strong>{p.firstName} {p.lastName}</strong>{p.id === activeProfile?.id ? <span className="tag">{tr("prof.active")}</span> : <button className="btn secondary" onClick={()=>setState(s=>({...s,activeProfileId:p.id}))}>{tr("prof.activate")}</button>}</div><span className="muted">{tr("goal."+p.goal)} · {tr("diet."+p.diet)}</span><div className="row" style={{marginTop:8}}><button className="btn danger" onClick={()=>{if(confirm("Supprimer ce profil ?")) setState(s=>({ ...s, profiles: s.profiles.filter(x=>x.id!==p.id), activeProfileId: s.activeProfileId === p.id ? undefined : s.activeProfileId }))}}>{tr("common.delete")}</button></div></div>)}</div>{!state.profiles.length && <p className="muted">{tr("prof.noProfile")}</p>}</div><div className="card coach-card"><h3>{tr("coach.cardTitle")}</h3><p className="muted">{tr("coach.cardText")}</p><div className="row"><a className="btn" href={coachWhatsAppLink(tr("coach.waMessage"))} target="_blank" rel="noopener noreferrer">{tr("coach.cardCta")}</a>{COACH.siteUrl && <a className="btn secondary" href={COACH.siteUrl} target="_blank" rel="noopener noreferrer">{tr("coach.cardSite")}</a>}</div></div></div></section>}
 
     {tab === "journal" && <section className="grid" style={{alignItems:"start"}}>
-      <div className="card span-5"><h2>{tr("journal.add")}</h2><div className="add-ways"><button type="button" className="btn" onClick={()=>setSnapOpen(true)}><Camera size={22} className="ic" aria-hidden="true" />{tr("journal.snapCta")}</button><button type="button" className="btn secondary" onClick={()=>setBarcodeOpen(true)}><ScanBarcode size={20} className="ic" aria-hidden="true" />{tr("journal.scanCta")}</button><button type="button" className="btn secondary" onClick={()=>openCustomFood(query.trim())}><CirclePlus size={20} className="ic" aria-hidden="true" />{tr("cf.journalCta")}</button></div><div className="pair"><div><label htmlFor="f-common-date">{tr("common.date")}</label><input id="f-common-date" type="date" value={date} onChange={e=>e.target.value && setDate(e.target.value)} /></div><div><label htmlFor="f-common-meal">{tr("common.meal")}</label><select id="f-common-meal" value={selectedMeal} onChange={e=>setSelectedMeal(e.target.value as MealType)}>{MEALS.map(m=><option key={m} value={m}>{tr("meal."+m)}</option>)}</select></div></div><label htmlFor="f-common-search">{tr("common.search")}</label><input id="f-common-search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={tr("journal.searchPlaceholder")}/>{!searching && <p className="form-help">Recherche locale + Open Food Facts pour les produits de marque.</p>}{!searching && (favoriteFoods.length > 0 || recentFoods.length > 0) && <div className="quick-foods">{favoriteFoods.length > 0 && <><div className="quick-foods-title"><Star size={16} className="ic" aria-hidden="true" />{tr("journal.favorites")}</div><div className="quick-foods-row">{favoriteFoods.slice(0,8).map(f=><button type="button" key={f.id} className="quick-food-chip" onClick={()=>quickAddFood(f)} title="Ajouter au journal"><span aria-hidden="true">{foodIcon(f)}</span><b>{f.name}</b></button>)}</div></>}{recentFoods.length > 0 && <><div className="quick-foods-title">{tr("journal.recents")}</div><div className="quick-foods-row">{recentFoods.slice(0,8).map(f=><button type="button" key={f.id} className="quick-food-chip" onClick={()=>quickAddFood(f)} title="Ajouter au journal"><span aria-hidden="true">{foodIcon(f)}</span><b>{f.name}</b></button>)}</div></>}</div>}{offLoading && <p className="form-help">Recherche Open Food Facts en cours...</p>}{offError && <p className="form-help bad-text">{offError}</p>}{searching && <><ProductResults foods={foodOptions.slice(0,10)} selectedId={selectedFood} onSelect={setSelectedFood}/>{!foodOptions.length && !offLoading && <p className="form-help bad-text">{tr("cf.noResult")} <button type="button" className="info-link" onClick={()=>openCustomFood(query.trim())}>{tr("cf.createNamed").replace("{name}", query.trim() || "…")}</button></p>}{selectedFoodObj && <ProductCard food={selectedFoodObj} qty={qty} macros={selectedPreview} isFavorite={(state.favorites||[]).includes(selectedFoodObj.id)} onToggleFavorite={()=>toggleFavorite(selectedFoodObj)}/>}<QuantityPicker value={qty} onChange={setQty} food={selectedFoodObj} unit={journalUnit} onUnitChange={changeJournalUnit}/><MacroStrip m={selectedPreview} tr={tr} /><button className="btn wide" disabled={!selectedFood || !foodOptions.length || qty <= 0} onClick={addFoodLog}>{tr("journal.addToJournal")}</button><MicroPanel title="Vitamines & minéraux de l'aliment" micros={selectedMicros} onInfo={setMicroDetail}/></>}</div>
-      <div className="card span-7"><h2>{tr("journal.diaryOf")} {dateLabel.toLowerCase()}</h2><div className="pillbar"><div className="kpi k">Kcal <strong>{num(totals.kcal, 0)}</strong></div><div className="kpi p" style={{"--c":"var(--ml-prot)"} as CSSProperties}>P <strong>{num(totals.protein)} g</strong></div><div className="kpi g" style={{"--c":"var(--ml-carb)"} as CSSProperties}>G <strong>{num(totals.carbs)} g</strong></div><div className="kpi l" style={{"--c":"var(--ml-fat)"} as CSSProperties}>L <strong>{num(totals.fat)} g</strong></div></div>{MEALS.map(m=><div className="meal" key={m} style={{marginTop:12}}><div className="meal-head">{tr("meal."+m)}<span>{dayLogs.filter(l=>l.meal===m).reduce((a,l)=>a+macrosFromBaseGrams(findFoodAny(l.foodId),l.qty).kcal,0)} kcal</span></div><div className="meal-body list">{!dayLogs.some(l=>l.meal===m) && <p className="muted" style={{margin:0}}>{tr("dash.emptyMeal")}</p>}{dayLogs.filter(l=>l.meal===m).map(l=>{const f=findFoodAny(l.foodId); const kcal = f ? macrosFromBaseGrams(f,l.qty).kcal : 0; return <div className="item log" key={l.id}><strong>{f?.name}</strong><span className="muted">{formatQuantity(f, l.qty, l.displayQty, l.displayUnit)}{f && ` · ${num(kcal, 0)} kcal`}</span><div className="row" style={{gap:6}}><button className="qty-btn qty-btn-sm" onClick={()=>adjustLog(l, l.displayUnit==="piece"?-1:-10)} aria-label="Diminuer">−</button><button className="qty-btn qty-btn-sm" onClick={()=>adjustLog(l, l.displayUnit==="piece"?1:10)} aria-label="Augmenter">+</button><button className="btn danger icon qty-btn-sm" onClick={()=>removeLog(l.id)} aria-label={`${tr("journal.remove")} ${f?.name || ""}`} title={tr("journal.remove")}><X size={18} className="ic" aria-hidden="true" /></button></div></div>})}</div></div>)}<MicroPanel title="Micros cumulés du jour" empty={tr(dayLogs.length ? "dash.microsUnknown" : "dash.noMicros")} micros={microsToday} onInfo={setMicroDetail}/><div className="dup"><span className="muted" id="dup-label">Dupliquer ce jour vers :</span><input type="date" aria-labelledby="dup-label" value={copyDate} onChange={e=>setCopyDate(e.target.value)}/><button className="btn secondary" onClick={()=>duplicateDay(copyDate)} disabled={!dayLogs.length}>Copier</button></div></div>
+      <div className="card span-5"><h2>{tr("journal.add")}</h2><div className="add-ways"><button type="button" className="btn" onClick={()=>setSnapOpen(true)}><Camera size={22} className="ic" aria-hidden="true" />{tr("journal.snapCta")}</button><button type="button" className="btn secondary" onClick={()=>setBarcodeOpen(true)}><ScanBarcode size={20} className="ic" aria-hidden="true" />{tr("journal.scanCta")}</button><button type="button" className="btn secondary" onClick={()=>openCustomFood(query.trim())}><CirclePlus size={20} className="ic" aria-hidden="true" />{tr("cf.journalCta")}</button></div><div className="pair"><div><label htmlFor="f-common-date">{tr("common.date")}</label><input id="f-common-date" type="date" value={date} onChange={e=>e.target.value && setDate(e.target.value)} /></div><div><label htmlFor="f-common-meal">{tr("common.meal")}</label><select id="f-common-meal" value={selectedMeal} onChange={e=>setSelectedMeal(e.target.value as MealType)}>{MEALS.map(m=><option key={m} value={m}>{tr("meal."+m)}</option>)}</select></div></div><label htmlFor="f-common-search">{tr("common.search")}</label><input id="f-common-search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={tr("journal.searchPlaceholder")}/>{!searching && <p className="form-help">Recherche locale + Open Food Facts pour les produits de marque.</p>}{!searching && (favoriteFoods.length > 0 || recentFoods.length > 0) && <div className="quick-foods">{favoriteFoods.length > 0 && <><div className="quick-foods-title"><Star size={16} className="ic" aria-hidden="true" />{tr("journal.favorites")}</div><div className="quick-foods-row">{favoriteFoods.slice(0,8).map(f=><button type="button" key={f.id} className="quick-food-chip" onClick={()=>quickAddFood(f)} title="Ajouter au journal"><FoodPicture food={f} /><b>{f.name}</b></button>)}</div></>}{recentFoods.length > 0 && <><div className="quick-foods-title">{tr("journal.recents")}</div><div className="quick-foods-row">{recentFoods.slice(0,8).map(f=><button type="button" key={f.id} className="quick-food-chip" onClick={()=>quickAddFood(f)} title="Ajouter au journal"><FoodPicture food={f} /><b>{f.name}</b></button>)}</div></>}</div>}{offLoading && <p className="form-help">Recherche Open Food Facts en cours...</p>}{offError && <p className="form-help bad-text">{offError}</p>}{searching && <><ProductResults foods={foodOptions.slice(0,10)} selectedId={selectedFood} onSelect={setSelectedFood}/>{!foodOptions.length && !offLoading && <p className="form-help bad-text">{tr("cf.noResult")} <button type="button" className="info-link" onClick={()=>openCustomFood(query.trim())}>{tr("cf.createNamed").replace("{name}", query.trim() || "…")}</button></p>}{selectedFoodObj && <ProductCard food={selectedFoodObj} qty={qty} macros={selectedPreview} isFavorite={(state.favorites||[]).includes(selectedFoodObj.id)} onToggleFavorite={()=>toggleFavorite(selectedFoodObj)}/>}<QuantityPicker value={qty} onChange={setQty} food={selectedFoodObj} unit={journalUnit} onUnitChange={changeJournalUnit}/><MacroStrip m={selectedPreview} tr={tr} /><button className="btn wide" disabled={!selectedFood || !foodOptions.length || qty <= 0} onClick={addFoodLog}>{tr("journal.addToJournal")}</button><MicroPanel title="Vitamines & minéraux de l'aliment" micros={selectedMicros} onInfo={setMicroDetail}/></>}</div>
+      <div className="card span-7"><h2>{tr("journal.diaryOf")} {dateLabel.toLowerCase()}</h2><div className="pillbar"><div className="kpi k">Kcal <strong>{num(totals.kcal, 0)}</strong></div><div className="kpi p" style={{"--c":"var(--ml-prot)"} as CSSProperties}>P <strong>{num(totals.protein)} g</strong></div><div className="kpi g" style={{"--c":"var(--ml-carb)"} as CSSProperties}>G <strong>{num(totals.carbs)} g</strong></div><div className="kpi l" style={{"--c":"var(--ml-fat)"} as CSSProperties}>L <strong>{num(totals.fat)} g</strong></div></div>{MEALS.map(m=><div className="meal" key={m} style={{marginTop:12}}><div className="meal-head">{tr("meal."+m)}<span>{dayLogs.filter(l=>l.meal===m).reduce((a,l)=>a+macrosFromBaseGrams(findFoodAny(l.foodId),l.qty).kcal,0)} kcal</span></div><div className="meal-body list">{!dayLogs.some(l=>l.meal===m) && <p className="muted" style={{margin:0}}>{tr("dash.emptyMeal")}</p>}{dayLogs.filter(l=>l.meal===m).map(l=>{const f=findFoodAny(l.foodId); const kcal = f ? macrosFromBaseGrams(f,l.qty).kcal : 0; return <div className="item log" key={l.id}><FoodPicture food={f} /><strong>{f?.name}</strong><span className="muted">{formatQuantity(f, l.qty, l.displayQty, l.displayUnit)}{f && ` · ${num(kcal, 0)} kcal`}</span><div className="row" style={{gap:6}}><button className="qty-btn qty-btn-sm" onClick={()=>adjustLog(l, -1)} aria-label="Diminuer">−</button><button className="qty-btn qty-btn-sm" onClick={()=>adjustLog(l, 1)} aria-label="Augmenter">+</button><button className="btn danger icon qty-btn-sm" onClick={()=>removeLog(l.id)} aria-label={`${tr("journal.remove")} ${f?.name || ""}`} title={tr("journal.remove")}><X size={18} className="ic" aria-hidden="true" /></button></div></div>})}</div></div>)}<MicroPanel title="Micros cumulés du jour" empty={tr(dayLogs.length ? "dash.microsUnknown" : "dash.noMicros")} micros={microsToday} onInfo={setMicroDetail}/><div className="dup"><span className="muted" id="dup-label">Dupliquer ce jour vers :</span><input type="date" aria-labelledby="dup-label" value={copyDate} onChange={e=>setCopyDate(e.target.value)}/><button className="btn secondary" onClick={()=>duplicateDay(copyDate)} disabled={!dayLogs.length}>Copier</button></div></div>
     </section>}
 
-    {tab === "catalogue" && <section className="grid"><div className="card span-12"><h2>{tr("cat.title")}</h2><p className="muted">{tr("cat.desc")}</p><div className="row"><input value={query} onChange={e=>{setQuery(e.target.value); setCatLimit(CATALOG_PAGE);}} aria-label={tr("cat.searchDo")} placeholder={tr("cat.searchDo")}/><select value={category} aria-label={tr("cat.thShelf")} onChange={e=>{setCategory(e.target.value); setCatLimit(CATALOG_PAGE);}}>{categories.map(c=><option key={c} value={c}>{c === "all" ? tr("cat.allShelves") : c}</option>)}</select></div><table className="table cat-table"><thead><tr><th>{tr("cat.thFood")}</th><th>{tr("cat.thShelf")}</th><th>{tr("cat.thMacros")}</th><th>{tr("cat.thVitMin")}</th><th>{tr("cat.thDiets")}</th><th>{tr("cat.thAllergens")}</th><th>{tr("cat.thBuy")}</th></tr></thead><tbody>{visibleFoods.slice(0,catLimit).map(f=><tr key={f.id}><td><div className="catalog-food"><span className="mini-food-icon">{foodIcon(f)}</span><span><strong>{f.name}</strong><br/><span className="muted">{f.brand ? `${f.brand} · ` : ""}{FOOD_STATES[f.state] ? `${FOOD_STATES[f.state]} · ` : ""}{sourceLabel(f)}{isPieceInput(f) ? ` · 1 ${f.servingLabel || "pièce"} ≈ ${estimateServingGrams(f)} g` : ""}</span></span></div></td><td className="muted">{f.category}</td><td className="cat-macros"><strong>{num(f.macros.kcal, 0)} kcal</strong> <span>P {num(f.macros.protein)} · G {num(f.macros.carbs)} · L {num(f.macros.fat)}</span></td><td className="muted"><MicroInline food={f}/></td><td className="muted" data-label={tr("cat.thDiets")}>{f.diets.length === 6 ? tr("cat.allDiets") : f.diets.map(d=>tr("diet."+d)).join(", ") || "—"}</td><td data-label={tr("cat.thAllergens")}>{f.allergens.length ? f.allergens.map(a=><span className="tag warn" key={a}>{ALLERGEN_LABELS[a] || a}</span>) : <span className="muted">{tr("cat.none")}</span>}</td><td data-label={tr("cat.thBuy")}>{f.purchaseUnit}</td></tr>)}</tbody></table>{visibleFoods.length > catLimit && <button type="button" className="btn secondary wide" onClick={()=>setCatLimit(n=>n+CATALOG_PAGE)}>{tr("cat.more")}</button>}</div></section>}
+    {tab === "catalogue" && <section className="grid"><div className="card span-12"><h2>{tr("cat.title")}</h2><p className="muted">{tr("cat.desc")}</p><div className="row"><input value={query} onChange={e=>{setQuery(e.target.value); setCatLimit(CATALOG_PAGE);}} aria-label={tr("cat.searchDo")} placeholder={tr("cat.searchDo")}/><select value={category} aria-label={tr("cat.thShelf")} onChange={e=>{setCategory(e.target.value); setCatLimit(CATALOG_PAGE);}}>{categories.map(c=><option key={c} value={c}>{c === "all" ? tr("cat.allShelves") : c}</option>)}</select></div><table className="table cat-table"><thead><tr><th>{tr("cat.thFood")}</th><th>{tr("cat.thShelf")}</th><th>{tr("cat.thMacros")}</th><th>{tr("cat.thVitMin")}</th><th>{tr("cat.thDiets")}</th><th>{tr("cat.thAllergens")}</th><th>{tr("cat.thBuy")}</th></tr></thead><tbody>{visibleFoods.slice(0,catLimit).map(f=><tr key={f.id}><td><div className="catalog-food"><span className="mini-food-icon"><FoodPicture food={f} /></span><span><strong>{f.name}</strong><br/><span className="muted">{f.brand ? `${f.brand} · ` : ""}{FOOD_STATES[f.state] ? `${FOOD_STATES[f.state]} · ` : ""}{sourceLabel(f)}{isPieceInput(f) ? ` · 1 ${f.servingLabel || "pièce"} ≈ ${estimateServingGrams(f)} g` : ""}</span></span></div></td><td className="muted">{f.category}</td><td className="cat-macros"><strong>{num(f.macros.kcal, 0)} kcal</strong> <span>P {num(f.macros.protein)} · G {num(f.macros.carbs)} · L {num(f.macros.fat)}</span></td><td className="muted"><MicroInline food={f}/></td><td className="muted" data-label={tr("cat.thDiets")}>{f.diets.length === 6 ? tr("cat.allDiets") : f.diets.map(d=>tr("diet."+d)).join(", ") || "—"}</td><td data-label={tr("cat.thAllergens")}>{f.allergens.length ? f.allergens.map(a=><span className="tag warn" key={a}>{ALLERGEN_LABELS[a] || a}</span>) : <span className="muted">{tr("cat.none")}</span>}</td><td data-label={tr("cat.thBuy")}>{f.purchaseUnit}</td></tr>)}</tbody></table>{visibleFoods.length > catLimit && <button type="button" className="btn secondary wide" onClick={()=>setCatLimit(n=>n+CATALOG_PAGE)}>{tr("cat.more")}</button>}</div></section>}
 
     {tab === "recettes" && <section className={`grid recipes ${recipeOpen ? "open" : ""}`}>
       <div className="card span-4 recipe-list"><h2 className="sr">{tr("rec.title")}</h2><div className="row"><input value={recipeQuery} onChange={e=>setRecipeQuery(e.target.value)} aria-label={tr("rec.searchPlaceholder")} placeholder={tr("rec.searchPlaceholder")}/><select aria-label={tr("common.meal")} value={recipeMealFilter} onChange={e=>setRecipeMealFilter(e.target.value as "all" | MealType)}><option value="all">{tr("rec.allMeals")}</option>{MEALS.map(m=><option key={m} value={m}>{tr("meal."+m)}</option>)}</select></div><div className="row" style={{marginTop:8}}><button type="button" className={`filter-chip ${onlyMealPrep?"active":""}`} onClick={()=>setOnlyMealPrep(v=>!v)}>{tr("rec.mealPrep")}</button><button type="button" className={`filter-chip ${onlySoyFree?"active":""}`} onClick={()=>setOnlySoyFree(v=>!v)}>{tr("rec.soyFree")}</button><button type="button" className="btn secondary push" onClick={()=>setCreateRecipeOpen(true)}><Plus size={20} className="ic" aria-hidden="true" />{tr("rec.create")}</button></div><div className="list" style={{marginTop:12}}>{filteredRecipes.map(r=>{const m=recipeMacros(r); return <button className={`recipe-list-btn ${selectedRecipe?.id===r.id ? "active" : ""}`} key={r.id} onClick={()=>openRecipe(r)}><strong>{r.title}</strong><span>{num(m.kcal/r.servings, 0)} kcal · {num(m.protein/r.servings, 0)} g {tr("macro.prot")} · {r.prepTime} min{r.servings > 1 && ` · ${r.servings} ${tr("rec.servings")}`}</span></button>})}</div></div>
-      <div className="card span-8 recipe-detail"><button type="button" className="btn secondary recipe-back" onClick={()=>{setRecipeOpen(false); window.scrollTo(0,0);}}><ArrowLeft size={20} className="ic" aria-hidden="true" />{tr("rec.back")}</button>{selectedRecipe && <><div className="space"><div><h2>{selectedRecipe.title}</h2><p className="muted">{tr("meal."+selectedRecipe.mealType)} · {selectedRecipe.prepTime} min · difficulté {selectedRecipe.difficulty} · conservation {selectedRecipe.storageDays} jour{selectedRecipe.storageDays > 1 ? "s" : ""}{selectedRecipe.isCustom ? " · recette perso" : ""}</p></div><div className="row">{selectedRecipe.isCustom && <button className="btn danger" onClick={()=>deleteRecipe(selectedRecipe.id)}>{tr("common.delete")}</button>}<button className="btn" onClick={()=>addRecipeToJournal(selectedRecipe)}>{tr("journal.addToJournal")}</button></div></div><div>{selectedRecipe.tags.map(t=><span className="tag" key={t}>{t}</span>)}</div>{selectedRecipe.diets.length > 0 && <p className="muted">{tr("rec.suits")} : {selectedRecipe.diets.map(d=>tr("diet."+d).toLowerCase()).join(", ")}</p>}<div className="recipe-toolbar"><label htmlFor="rec-servings">{tr("rec.servingsToPrep")}</label><div className="row"><button className="qty-btn" aria-label="Une portion de moins" onClick={()=>setRecipeServings(Math.max(1, recipeServings-1))}>−</button><input id="rec-servings" type="text" inputMode="numeric" value={servingsFocused ? servingsText : String(recipeServings)} onFocus={e=>{ setServingsFocused(true); setServingsText(String(recipeServings)); e.currentTarget.select(); }} onBlur={()=>{ setServingsFocused(false); setRecipeServings(v=>Math.max(1, v)); }} onChange={e=>{ const t=e.target.value; setServingsText(t); if(t.trim()==="") return; const n=Number(t.replace(",", ".")); if(Number.isFinite(n)) setRecipeServings(Math.max(1, Math.round(n))); }}/><button className="qty-btn" aria-label="Une portion de plus" onClick={()=>setRecipeServings(recipeServings+1)}>+</button></div></div>{selectedRecipeMacros && <MacroStrip m={selectedRecipeMacros} tr={tr} digits={0} />}<h3>{tr("rec.ingredients")}</h3><div className="check-list">{selectedRecipe.ingredients.map((it, idx)=>{const f=findFood(it.foodId); const factor=recipeServings/Math.max(1, selectedRecipe.servings); const q=it.qty*factor; const key=`${selectedRecipe.id}_ing_${idx}`; return <label className={`check-item ${checkedRecipeItems[key] ? "done" : ""}`} key={key}><input type="checkbox" checked={!!checkedRecipeItems[key]} onChange={()=>toggleRecipeItem(key)}/><span><strong>{f?.name || it.foodId}</strong><br/><span className="muted">{Math.round(q)} g · {f ? macrosFromBaseGrams(f,q).kcal : 0} kcal</span></span></label>})}</div><h3>{tr("rec.steps")}</h3><div className="check-list">{recipeSteps.map((step, idx)=>{const key=`${selectedRecipe.id}_step_${idx}`; return <label className={`check-item ${checkedRecipeItems[key] ? "done" : ""}`} key={key}><input type="checkbox" checked={!!checkedRecipeItems[key]} onChange={()=>toggleRecipeItem(key)}/><span><strong>{tr("rec.step")} {idx+1}</strong><br/><span>{step}</span></span></label>})}</div><div className="row" style={{marginTop:12}}><button className="btn secondary" onClick={resetRecipeTracking}>{tr("rec.resetTracking")}</button><button className="btn" onClick={()=>addRecipeToJournal(selectedRecipe)}>{tr("rec.doneAdd")}</button></div></>}</div>
+      <div className="card span-8 recipe-detail"><button type="button" className="btn secondary recipe-back" onClick={()=>{setRecipeOpen(false); window.scrollTo(0,0);}}><ArrowLeft size={20} className="ic" aria-hidden="true" />{tr("rec.back")}</button>{selectedRecipe && <><div className="space"><div><h2>{selectedRecipe.title}</h2><p className="muted">{tr("meal."+selectedRecipe.mealType)} · {selectedRecipe.prepTime} min · difficulté {selectedRecipe.difficulty} · conservation {selectedRecipe.storageDays} jour{selectedRecipe.storageDays > 1 ? "s" : ""}{selectedRecipe.isCustom ? " · recette perso" : ""}</p></div><div className="row">{selectedRecipe.isCustom && <button className="btn danger" onClick={()=>deleteRecipe(selectedRecipe.id)}>{tr("common.delete")}</button>}</div></div><div>{selectedRecipe.tags.map(t=><span className="tag" key={t}>{t}</span>)}</div>{selectedRecipe.diets.length > 0 && <p className="muted">{tr("rec.suits")} : {selectedRecipe.diets.map(d=>tr("diet."+d).toLowerCase()).join(", ")}</p>}<div className="recipe-eat"><strong>{tr("rec.iEat")}</strong><div className="row"><button type="button" className="qty-btn" aria-label={tr("rec.lessEaten")} disabled={eatenPortions<=0.5} onClick={()=>setEatenPortions(p=>Math.max(0.5, p-0.5))}>−</button><output aria-live="polite">{num(eatenPortions)} {tr(eatenPortions >= (lang === "es" ? 1.5 : 2) ? "rec.servings" : "rec.serving")}</output><button type="button" className="qty-btn" aria-label={tr("rec.moreEaten")} onClick={()=>setEatenPortions(p=>p+0.5)}>+</button><select aria-label={tr("common.meal")} value={eatenMeal ?? selectedRecipe.mealType} onChange={e=>setEatenMeal(e.target.value as MealType)}>{MEALS.map(m=><option key={m} value={m}>{tr("meal."+m)}</option>)}</select><button type="button" className="btn" onClick={()=>addRecipeToJournal(selectedRecipe)}>{tr("journal.addToJournal")}</button></div>{ciqualReady && <p className="muted">{(m=>`${num(m.kcal/selectedRecipe.servings*eatenPortions, 0)} kcal · ${num(m.protein/selectedRecipe.servings*eatenPortions, 0)} g ${tr("macro.prot")}`)(recipeMacros(selectedRecipe))}</p>}</div><div className="recipe-toolbar"><label htmlFor="rec-servings">{tr("rec.servingsToPrep")}</label><div className="row"><button className="qty-btn" aria-label="Une portion de moins" onClick={()=>setRecipeServings(Math.max(1, recipeServings-1))}>−</button><input id="rec-servings" type="text" inputMode="numeric" value={servingsFocused ? servingsText : String(recipeServings)} onFocus={e=>{ setServingsFocused(true); setServingsText(String(recipeServings)); e.currentTarget.select(); }} onBlur={()=>{ setServingsFocused(false); setRecipeServings(v=>Math.max(1, v)); }} onChange={e=>{ const t=e.target.value; setServingsText(t); if(t.trim()==="") return; const n=Number(t.replace(",", ".")); if(Number.isFinite(n)) setRecipeServings(Math.max(1, Math.round(n))); }}/><button className="qty-btn" aria-label="Une portion de plus" onClick={()=>setRecipeServings(recipeServings+1)}>+</button></div></div>{selectedRecipeMacros && <MacroStrip m={selectedRecipeMacros} tr={tr} digits={0} />}<h3>{tr("rec.ingredients")}</h3><div className="check-list">{selectedRecipe.ingredients.map((it, idx)=>{const f=findFood(it.foodId); const factor=recipeServings/Math.max(1, selectedRecipe.servings); const q=it.qty*factor; const key=`${selectedRecipe.id}_ing_${idx}`; return <label className={`check-item ${checkedRecipeItems[key] ? "done" : ""}`} key={key}><input type="checkbox" checked={!!checkedRecipeItems[key]} onChange={()=>toggleRecipeItem(key)}/><span><strong>{f?.name || it.foodId}</strong><br/><span className="muted">{Math.round(q)} g · {f ? macrosFromBaseGrams(f,q).kcal : 0} kcal</span></span></label>})}</div><h3>{tr("rec.steps")}</h3><div className="check-list">{recipeSteps.map((step, idx)=>{const key=`${selectedRecipe.id}_step_${idx}`; return <label className={`check-item ${checkedRecipeItems[key] ? "done" : ""}`} key={key}><input type="checkbox" checked={!!checkedRecipeItems[key]} onChange={()=>toggleRecipeItem(key)}/><span><strong>{tr("rec.step")} {idx+1}</strong><br/><span>{step}</span></span></label>})}</div><div className="row" style={{marginTop:12}}><button className="btn secondary" onClick={resetRecipeTracking}>{tr("rec.resetTracking")}</button></div></>}</div>
     </section>}
 
     {tab === "programme" && <section className="grid"><div className="card span-12"><div className="space"><h2>{tr("prog2.title")}</h2><button className="btn" disabled={!activeProfile} onClick={generate}>{tr("prog2.generate")}</button></div>{activeProfile && (activeProfile.goal === "perte" || activeProfile.goal === "seche") && <><label className="toggle-line" style={{marginTop:10}}><input type="checkbox" checked={gentleStart} onChange={e=>setGentleStart(e.target.checked)} style={{width:"auto"}}/> Démarrage en douceur (entrée progressive dans le déficit)</label>{gentleStart && <p className="form-help">Les 3 premiers jours partent près de ton maintien puis descendent doucement vers ta cible ; à partir du 4ᵉ jour, tu es à la cible. Après avoir changé cette option, régénère le programme.</p>}</>}{programScore && state.program.length > 0 && <div className="notice"><strong>Score {programScore.score}/100</strong><br/>{programScore.notes.join(" · ")}</div>}{programScore && state.program.length > 0 && targets && (targets.protein - programScore.avgProtein) > 12 && <div className="notice whey-suggest"><strong>Protéines un peu justes</strong><br/>Il te manque environ {Math.round(targets.protein - programScore.avgProtein)} g de protéines par jour. La whey est idéale pour combler ça : très riche en protéines et peu calorique (≈ 23 g de protéines pour seulement ≈ 117 kcal par dose de 30 g).<br/><button className="btn secondary" style={{marginTop:10}} onClick={()=>{const w=findFood("supp_whey_concentree_generique"); if(w) quickAddFood(w);}}>+ Ajouter une dose de whey aujourd'hui</button></div>}<ProgramList program={state.program} recipes={state.recipes} macrosOf={recipeMacros} lang={lang} tr={tr} onOpen={(r,f)=>openRecipe(r, Math.max(1, Math.round(r.servings * f)))} /></div></section>}
@@ -866,7 +986,7 @@ export default function MacroTrackerApp() {
 
     {tab === "placard" && <section className="grid top"><div className="card span-4 stack"><h2>{tr("pan.addTitle")}</h2><input value={pantryQuery} onChange={e=>setPantryQuery(e.target.value)} aria-label={tr("pan.searchPlaceholder")} placeholder={tr("pan.searchPlaceholder")}/><select aria-label={tr("cat.thFood")} value={pantrySelectedFood} disabled={!pantryOptions.length} onChange={e=>setPantrySelectedFood(e.target.value)}>{!pantryOptions.length ? <option value="">{tr("pan.noFood")}</option> : pantryOptions.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select>{!pantryOptions.length && <p className="form-help bad-text">{tr("pan.noFoodFilter")}</p>}<QuantityPicker value={pantryQty} onChange={setPantryQty} food={pantrySelectedObj}/><button className="btn" disabled={!pantrySelectedFood || !pantryOptions.length || pantryQty <= 0} onClick={()=>addPantry(pantrySelectedFood, pantryQty)}>{tr("journal.add")}</button></div><div className="card span-8"><h2>{tr("pan.pantryTitle")}</h2>{!state.pantry.length && <p className="empty">{tr("pan.empty")}</p>}<div className="list">{state.pantry.map(p=>{const f=findFoodAny(p.foodId); return <div className="item space" key={p.id}><span>{f?.name} · {formatQuantity(f, p.qty, p.displayQty, p.displayUnit)}</span><button className="btn danger icon" aria-label={`${tr("journal.remove")} ${f?.name || ""}`} title={tr("journal.remove")} onClick={()=>setState(s=>({...s,pantry:s.pantry.filter(x=>x.id!==p.id)}))}><X size={18} className="ic" aria-hidden="true" /></button></div>})}</div></div></section>}
 
-    {tab === "poids" && <section className="grid top"><div className="card span-4"><h2>{tr("w.fastingWeigh")}</h2><label htmlFor="f-w-morningWeight">{tr("w.morningWeight")}</label><input id="f-w-morningWeight" type="text" inputMode="decimal" placeholder="ex. 70,90" value={weightInput} onChange={e=>setWeightInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){const w=frNum(weightInput,0); if(w>0){addWeight(w); setWeightInput("");}}}}/><button className="btn" style={{marginTop:8}} disabled={frNum(weightInput,0)<=0} onClick={()=>{const w=frNum(weightInput,0); if(w>0){addWeight(w); setWeightInput("");}}}>{tr("w.addWeigh")}</button></div><div className="card span-8"><h2>{tr("w.tracking")}</h2><p>{tr("w.avg7")}<strong>{average7(state.weights) == null ? "—" : num(average7(state.weights)!, 2)} kg</strong></p>{bmi ? <p>{tr("w.imc")}<strong>{num(bmi)}</strong> <span className={`tag ${bmiCategory(bmi).tone}`}>{bmiCategory(bmi).label}</span> <button type="button" className="info-link" onClick={()=>setBmiInfoOpen(true)}>{tr("w.imcInfo")}</button></p> : <p className="muted">{tr("w.imcHint")}</p>}<p className="notice">{activeProfile ? weightTrendRecommendation(activeProfile, state.weights) : tr("w.createProfileReco")}</p><WeightChart weights={state.weights} targetWeightKg={activeProfile?.targetWeightKg} targetDate={activeProfile?.targetDate} trendPerWeek={weightTrendPerWeek(state.weights)} lang={lang}/>{(activeProfile?.targetWeightKg || weightTrendPerWeek(state.weights) != null) && <p className="form-help">{tr("w.projection")}</p>}<div className="list">{state.weights.slice(-10).reverse().map(w=><div className="item space" key={w.id}><span>{dayLabel(w.date, lang)}<br/><span className="muted">{w.note}</span></span><strong>{num(w.weightKg, 2)} kg</strong></div>)}</div></div><div className="card span-12"><h2>{tr("w.goalTitle")}</h2>{!weightGoal ? <p className="muted">{tr("w.goalNoTarget")}</p> : weightGoal.reached ? <p className="notice"><strong>{tr("w.goalReached")}</strong></p> : <><p>{tr("w.goalTargetLabel")} : <strong>{weightGoal.target} kg</strong>{activeProfile?.targetDate ? <>{tr("w.goalBy")}<strong>{new Date(activeProfile.targetDate+"T12:00:00").toLocaleDateString(lang==="es"?"es-ES":"fr-FR")}</strong></> : null} · {tr("w.goalCurrent")} {weightGoal.cur} kg ({weightGoal.diff > 0 ? "+" : ""}{weightGoal.diff} kg)</p>{weightGoal.daysLeft != null && weightGoal.daysLeft <= 0 && <p className="bad-text">{tr("w.goalPastDate")}</p>}{weightGoal.requiredPerWeek != null && <p>{tr("w.goalNeedPace")} : <strong>{weightGoal.requiredPerWeek > 0 ? "+" : ""}{weightGoal.requiredPerWeek} {tr("w.perWeek")}</strong> ({weightGoal.daysLeft} {tr("w.goalDaysLeft")})</p>}<p className="notice">{tr("w.goalSafe")} {weightGoal.paceOk === false ? tr("w.goalTooFast") : weightGoal.paceOk === true ? tr("w.goalRealistic") : ""}</p>{goalEatKcal != null && <p><strong>{tr("w.goalEat")} {goalEatKcal} {tr("w.perDay")}</strong></p>}{goalEatKcal != null && <button className="btn secondary" style={{marginTop:2}} onClick={()=>applyGoalCalories(goalEatKcal)}>{tr("w.applyGoal")}</button>}{weightGoal.trend == null ? <p className="form-help">{tr("w.needWeighs")}</p> : weightGoal.movingToward === true && weightGoal.etaDate ? <p className="muted">{tr("w.goalTrendReachPre")}<strong>{weightGoal.etaDate}</strong>.</p> : weightGoal.movingToward === false ? <p className="muted">{tr("w.goalTrendAway")}</p> : <p className="muted">{tr("w.goalTrendFlat")}</p>}</>}</div><div className="card span-12"><h2>{tr("tdee.title")}</h2>{!adaptiveTdee.reliable ? <p className="muted">{tr("tdee.needData")} ({adaptiveTdee.daysLogged}/14)</p> : <><p className="macro-info-kcal" style={{color:"var(--primary)"}}>{adaptiveTdee.tdee} {tr("tdee.perDay")}</p><p className="muted">{tr("tdee.theoretical")} : {maintenanceKcal} kcal · {tr("tdee.basedOn")} {adaptiveTdee.daysLogged} {tr("tdee.days")}</p><p className="notice">{adaptiveTdee.tdee - maintenanceKcal > 120 ? tr("tdee.above") : adaptiveTdee.tdee - maintenanceKcal < -120 ? tr("tdee.below") : tr("tdee.close")}</p>{tdeeHist.length >= 2 && <><p className="muted" style={{marginTop:6}}>{tr("tdee.history")}</p><TdeeSparkline points={tdeeHist}/><div className="row" style={{justifyContent:"space-between",fontSize:14}}><span>{tdeeHist[0].label} · {tdeeHist[0].tdee}</span><span>{tdeeHist[tdeeHist.length-1].label} · {tdeeHist[tdeeHist.length-1].tdee}</span></div></>}<p className="form-help">{tr("tdee.caveat")}</p></>}</div></section>}
+    {tab === "poids" && <section className="grid top"><div className="card span-4"><h2>{tr("w.fastingWeigh")}</h2><label htmlFor="f-w-morningWeight">{tr("w.morningWeight")}</label><input id="f-w-morningWeight" type="text" inputMode="decimal" placeholder="ex. 70,90" value={weightInput} onChange={e=>setWeightInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter' && weightInput.trim()) submitWeight();}}/><button className="btn" style={{marginTop:8}} disabled={frNum(weightInput,0)<=0} onClick={submitWeight}>{tr("w.addWeigh")}</button></div><div className="card span-8"><h2>{tr("w.tracking")}</h2><p>{tr("w.avg7")}<strong>{average7(state.weights) == null ? "—" : num(average7(state.weights)!, 2)} kg</strong></p>{bmi ? <p>{tr("w.imc")}<strong>{num(bmi)}</strong> <span className={`tag ${bmiCategory(bmi).tone}`}>{bmiCategory(bmi).label}</span> <button type="button" className="info-link" onClick={()=>setBmiInfoOpen(true)}>{tr("w.imcInfo")}</button></p> : <p className="muted">{tr("w.imcHint")}</p>}<p className="notice">{activeProfile ? weightTrendRecommendation(activeProfile, state.weights) : tr("w.createProfileReco")}</p><WeightChart weights={state.weights} targetWeightKg={activeProfile?.targetWeightKg} targetDate={activeProfile?.targetDate} trendPerWeek={weightTrendPerWeek(state.weights)} lang={lang}/>{(activeProfile?.targetWeightKg || weightTrendPerWeek(state.weights) != null) && <p className="form-help">{tr("w.projection")}</p>}<div className="list">{[...state.weights].sort((a,b)=>a.date.localeCompare(b.date)).slice(-10).reverse().map(w=><div className="item space" key={w.id}><span>{dayLabel(w.date, lang)}<br/><span className="muted">{w.note}</span></span><div className="row" style={{gap:10}}><strong>{num(w.weightKg, 2)} kg</strong><button type="button" className="btn danger icon qty-btn-sm" onClick={()=>removeWeight(w)} aria-label={`${tr("w.delete")} ${num(w.weightKg, 2)} kg`} title={tr("w.delete")}><X size={18} className="ic" aria-hidden="true" /></button></div></div>)}</div></div><div className="card span-12"><h2>{tr("w.goalTitle")}</h2>{!weightGoal ? <p className="muted">{tr("w.goalNoTarget")}</p> : weightGoal.reached ? <p className="notice"><strong>{tr("w.goalReached")}</strong></p> : <><p>{tr("w.goalTargetLabel")} : <strong>{weightGoal.target} kg</strong>{activeProfile?.targetDate ? <>{tr("w.goalBy")}<strong>{new Date(activeProfile.targetDate+"T12:00:00").toLocaleDateString(lang==="es"?"es-ES":"fr-FR")}</strong></> : null} · {tr("w.goalCurrent")} {weightGoal.cur} kg ({weightGoal.diff > 0 ? "+" : ""}{weightGoal.diff} kg)</p>{weightGoal.daysLeft != null && weightGoal.daysLeft <= 0 && <p className="bad-text">{tr("w.goalPastDate")}</p>}{weightGoal.requiredPerWeek != null && <p>{tr("w.goalNeedPace")} : <strong>{weightGoal.requiredPerWeek > 0 ? "+" : ""}{weightGoal.requiredPerWeek} {tr("w.perWeek")}</strong> ({weightGoal.daysLeft} {tr("w.goalDaysLeft")})</p>}<p className="notice">{tr("w.goalSafe")} {weightGoal.paceOk === false ? tr("w.goalTooFast") : weightGoal.paceOk === true ? tr("w.goalRealistic") : ""}</p>{goalEatKcal != null && <p><strong>{tr("w.goalEat")} {goalEatKcal} {tr("w.perDay")}</strong></p>}{goalEatKcal != null && <button className="btn secondary" style={{marginTop:2}} onClick={()=>applyGoalCalories(goalEatKcal)}>{tr("w.applyGoal")}</button>}{weightGoal.trend == null ? <p className="form-help">{tr("w.needWeighs")}</p> : weightGoal.movingToward === true && weightGoal.etaDate ? <p className="muted">{tr("w.goalTrendReachPre")}<strong>{weightGoal.etaDate}</strong>.</p> : weightGoal.movingToward === false ? <p className="muted">{tr("w.goalTrendAway")}</p> : <p className="muted">{tr("w.goalTrendFlat")}</p>}</>}</div><div className="card span-12"><h2>{tr("tdee.title")}</h2>{!adaptiveTdee.reliable ? <p className="muted">{tr("tdee.needData")} ({adaptiveTdee.daysLogged}/14)</p> : <><p className="macro-info-kcal" style={{color:"var(--primary)"}}>{adaptiveTdee.tdee} {tr("tdee.perDay")}</p><p className="muted">{tr("tdee.theoretical")} : {maintenanceKcal} kcal · {tr("tdee.basedOn")} {adaptiveTdee.daysLogged} {tr("tdee.days")}</p><p className="notice">{adaptiveTdee.tdee - maintenanceKcal > 120 ? tr("tdee.above") : adaptiveTdee.tdee - maintenanceKcal < -120 ? tr("tdee.below") : tr("tdee.close")}</p>{tdeeHist.length >= 2 && <><p className="muted" style={{marginTop:6}}>{tr("tdee.history")}</p><TdeeSparkline points={tdeeHist}/><div className="row" style={{justifyContent:"space-between",fontSize:14}}><span>{tdeeHist[0].label} · {tdeeHist[0].tdee}</span><span>{tdeeHist[tdeeHist.length-1].label} · {tdeeHist[tdeeHist.length-1].tdee}</span></div></>}<p className="form-help">{tr("tdee.caveat")}</p></>}</div></section>}
 
     {tab === "effort" && <section className="grid top effort">
       <div className="card span-12"><h2>{tr("eff.title")}</h2><p className="muted">{tr("eff.desc")}</p>
@@ -998,7 +1118,7 @@ export default function MacroTrackerApp() {
       <div className="card span-12 premium-card"><div className="space"><h2>Macrolens Premium</h2><span className={`tag ${state.premium ? "" : "warn"}`}>{state.premium ? tr("acc.premiumActive") : tr("acc.freePlan")}</span></div><p className="muted">{tr("acc.premiumDesc")}</p><div className="row" style={{marginTop:8}}>{state.premium ? <button className="btn secondary" onClick={()=>setState(s=>({...s, premium:false}))}>{tr("acc.backToFree")}</button> : <button className="btn" onClick={()=>{setState(s=>({...s, premium:true})); showToast(tr("acc.premiumToast"));}}>{tr("acc.goPremium")}</button>}</div><p className="form-help">{tr("acc.premiumNote")}</p></div>
       <div className="card span-6"><h2>{tr("acc.cloudTitle")}</h2><p className="muted">{tr("acc.cloudDesc")}</p>{!supabase && <div className="notice">Supabase n'est pas encore configuré. Ajoute les variables <strong>NEXT_PUBLIC_SUPABASE_URL</strong> et <strong>NEXT_PUBLIC_SUPABASE_ANON_KEY</strong>.</div>}{session?.user ? <div className="cloud-box"><strong>{tr("acc.connected")}</strong><p className="muted">{session.user.email}</p><div className="cloud-status"><span>{autoSync ? tr("acc.autoSaveOn") : tr("acc.autoSaveOff")}</span><strong>{lastCloudSaveAt ? `${tr("acc.lastSave")}${new Date(lastCloudSaveAt).toLocaleString(lang==="es"?"es-ES":"fr-FR")}` : tr("acc.notSaved")}</strong></div><label className="toggle-line"><input type="checkbox" checked={autoSync} onChange={e=>setAutoSync(e.target.checked)} style={{width:"auto"}}/> {tr("acc.autoSaveToggle")}</label><div className="row"><button className="btn" onClick={saveCloud}>{tr("acc.saveNow")}</button><button className="btn secondary" onClick={loadCloud}>{tr("acc.loadCloud")}</button><button className="btn danger" onClick={signOut}>{tr("acc.signOut")}</button></div><button className="btn danger" style={{marginTop:10,width:"100%"}} onClick={deleteAccount}>{tr("acc.deleteAccount")}</button></div> : <div className="cloud-box"><label htmlFor="f-acc-email">{tr("acc.email")}</label><input id="f-acc-email" type="email" autoComplete="email" value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="ton@email.com"/><label htmlFor="f-acc-password">{tr("acc.password")}</label><div className="pwd-field"><input id="f-acc-password" type={showPassword ? "text" : "password"} autoComplete="current-password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder={tr("acc.passwordPlaceholder")}/><button type="button" className="pwd-toggle" onClick={()=>setShowPassword(v=>!v)} aria-label={showPassword ? tr("acc.hidePwd") : tr("acc.showPwd")} aria-pressed={showPassword}>{showPassword ? <EyeOff size={20} className="ic" aria-hidden="true" /> : <Eye size={20} className="ic" aria-hidden="true" />}</button></div><div className="row auth-actions"><button className="btn" onClick={signIn} disabled={!supabase || !authEmail || authPassword.length < 6}>{tr("acc.signIn")}</button><button className="btn secondary" onClick={signUp} disabled={!supabase || !authEmail || authPassword.length < 6}>{tr("acc.signUp")}</button></div></div>}{authMessage && <p className="notice">{authMessage}</p>}{syncStatus && <p className="notice">{syncStatus}</p>}</div>{session?.access_token && <OpenGymLink accessToken={session.access_token} tr={tr} locale={lang==="es"?"es-ES":"fr-FR"}/>}
       <div className="card span-6"><h2>{tr("acc.localTitle")}</h2><p className="muted">{tr("acc.localDesc")}</p><button className="btn" onClick={exportJson}>{tr("acc.exportJson")}</button><label htmlFor="f-acc-importBackup">{tr("acc.importBackup")}</label><input id="f-acc-importBackup" type="file" accept="application/json" onChange={e=>importJson(e.target.files?.[0] || null)}/></div>
-      <div className="card span-12"><h2>{tr("acc.resetTitle")}</h2><div className="row"><button className="btn danger" onClick={()=>setState(s=>({...s,logs:[]}))}>{tr("nav.journal")}</button><button className="btn danger" onClick={()=>setState(s=>({...s,weights:[]}))}>{tr("tab.poids")}</button><button className="btn danger" onClick={()=>setState(s=>({...s,pantry:[]}))}>{tr("tab.placard")}</button><button className="btn danger" onClick={()=>{if(confirm(tr("acc.resetAllConfirm"))) setState(emptyState)}}>{tr("acc.all")}</button></div></div>
+      <div className="card span-12"><h2>{tr("acc.resetTitle")}</h2><div className="row"><button className="btn danger" onClick={()=>resetSection("logs", tr("nav.journal"))}>{tr("nav.journal")}</button><button className="btn danger" onClick={()=>resetSection("weights", tr("tab.poids"))}>{tr("tab.poids")}</button><button className="btn danger" onClick={()=>resetSection("pantry", tr("tab.placard"))}>{tr("tab.placard")}</button><button className="btn danger" onClick={()=>{if(confirm(`${tr("acc.resetAllConfirm")}${session?.user ? ` ${tr("acc.resetCloud")}` : ""}`)) setState({...emptyState, lang})}}>{tr("acc.all")}</button></div></div>
       <div className="span-12" style={{display:"flex",justifyContent:"center",flexWrap:"wrap",gap:18,marginTop:6}}><a href="/confidentialite" className="info-link">{tr("acc.privacy")}</a><a href="/mentions-legales" className="info-link">{tr("acc.legal")}</a></div>
     </section>}
 

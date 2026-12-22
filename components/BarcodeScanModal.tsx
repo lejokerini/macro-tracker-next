@@ -11,6 +11,7 @@ import { isValidFoodBarcode } from "@/lib/barcode";
 import { makeT } from "@/lib/i18n";
 import { dayLabel } from "@/lib/format";
 import CustomFoodForm from "@/components/CustomFoodForm";
+import { FoodPicture } from "@/components/app-widgets";
 
 // Lecteur de codes-barres intégré au navigateur (Chrome Android, Safari récent) :
 // plus rapide et plus fiable que la lecture en JavaScript quand il existe.
@@ -389,12 +390,7 @@ export default function BarcodeScanModal({
           <>
             <div className="product-card">
               <div className="product-image" aria-hidden="true">
-                {product.imageUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={product.imageUrl} alt="" />
-                ) : (
-                  <span>{product.icon || "🏷️"}</span>
-                )}
+                <FoodPicture food={product} />
               </div>
               <div className="product-info">
                 <h3>{product.name}</h3>

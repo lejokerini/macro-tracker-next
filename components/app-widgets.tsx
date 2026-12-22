@@ -5,6 +5,7 @@
 import { Star, X } from "lucide-react";
 import { useState } from "react";
 import { estimateServingGrams, isPieceInput } from "@/lib/food-engine";
+import { foodIcon, foodImage } from "@/lib/food-icon";
 import { num } from "@/lib/format";
 import { MICRO_LABELS, MICRO_ORDER, type MicroKey } from "@/lib/micros";
 import type { Lang } from "@/lib/i18n";
@@ -57,110 +58,23 @@ function NovaBadge({ group }: { group?: number }) {
   const labels: Record<number, string> = { 1: "Non transformé", 2: "Peu transformé", 3: "Transformé", 4: "Ultra-transformé" };
   return <span className={`nova-badge nova-${group}`} title={`NOVA ${group} · ${labels[group]}`}>NOVA {group}</span>;
 }
-function deaccent(s: string) {
-  return s.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
-}
-export function foodIcon(food?: Food) {
-  if (!food) return "🍽️";
-  if (food.icon) return food.icon;
-  const n = deaccent(food.name);
-  const has = (re: RegExp) => re.test(n);
-
-  // Compléments
-  if (has(/whey|proteine|isolat|isolate|caseine|gainer|\bbcaa\b|\beaa\b|collagene/)) return "🥤";
-  if (has(/creatine|pre ?workout|booster/)) return "⚡";
-  if (has(/multivitamine|vitamine|magnesium|omega|complement/)) return "💊";
-  if (has(/electrolyte/)) return "💧";
-
-  // Œufs & produits laitiers
-  if (has(/oeuf|œuf/)) return "🥚";
-  if (has(/yaourt|yogourt|skyr|fromage blanc|petit suisse|fromage frais/)) return "🥛";
-  if (has(/fromage|comte|emmental|camembert|\bbrie\b|chevre|mozzarella|parmesan|cheddar|feta|raclette|gruyere|gouda|roquefort|cantal/)) return "🧀";
-  if (has(/\blait\b|creme fraiche|beurre/)) return "🥛";
-
-  // Viandes, abats & charcuterie
-  if (has(/abat|foie|rognon|tripe|\blangue\b|gesier|ris de|andouille|cervelle/)) return "🍖";
-  if (has(/poulet|dinde|volaille|caille|pintade|tender/)) return "🍗";
-  if (has(/boeuf|steak|bavette|entrecote|bifteck|veau|agneau|mouton|\bporc\b|jambon|lardon|saucisse|merguez|chorizo|salami|bacon|magret|canard|gigot|escalope|viande|hache/)) return "🥩";
-
-  // Poissons & fruits de mer
-  if (has(/saumon|thon|cabillaud|colin|merlu|truite|maquereau|sardine|hareng|\bsole\b|lieu|dorade|anchois|poisson|surimi|morue/)) return "🐟";
-  if (has(/crevette|gambas|crabe|homard|langoustine|moule|huitre|coquille|calamar|poulpe|seiche|fruits de mer/)) return "🦐";
-  if (has(/sushi|maki|sashimi/)) return "🍣";
-
-  // Plats & féculents
-  if (has(/pizza/)) return "🍕";
-  if (has(/burger|hamburger/)) return "🍔";
-  if (has(/sandwich|wrap|kebab|panini|hot ?dog/)) return "🥪";
-  if (has(/pates|spaghetti|penne|tagliatelle|lasagne|raviol|macaroni|coquillette|nouille/)) return "🍝";
-  if (has(/\briz\b|risotto|paella/)) return "🍚";
-  if (has(/frite|pomme de terre|patate|puree/)) return "🍟";
-  if (has(/\bpain\b|baguette|brioche|biscotte|pita|tortilla/)) return "🍞";
-  if (has(/cereale|avoine|muesli|granola|flocon|boulgour|semoule|quinoa|couscous/)) return "🥣";
-
-  // Fruits
-  if (has(/banane/)) return "🍌";
-  if (has(/pomme(?! de terre)/)) return "🍎";
-  if (has(/poire/)) return "🍐";
-  if (has(/orange|clementine|mandarine/)) return "🍊";
-  if (has(/\blime\b|citron/)) return "🍋";
-  if (has(/kiwi/)) return "🥝";
-  if (has(/fraise/)) return "🍓";
-  if (has(/framboise|myrtille|\bmure\b|cassis|groseille|fruits rouges/)) return "🫐";
-  if (has(/raisin/)) return "🍇";
-  if (has(/pasteque/)) return "🍉";
-  if (has(/melon/)) return "🍈";
-  if (has(/ananas/)) return "🍍";
-  if (has(/mangue/)) return "🥭";
-  if (has(/cerise/)) return "🍒";
-  if (has(/peche|abricot|nectarine|brugnon/)) return "🍑";
-  if (has(/avocat/)) return "🥑";
-
-  // Légumes
-  if (has(/tomate/)) return "🍅";
-  if (has(/carotte/)) return "🥕";
-  if (has(/\bmais\b/)) return "🌽";
-  if (has(/champignon|cepe|girolle/)) return "🍄";
-  if (has(/brocoli|\bchou\b|salade|laitue|epinard|courgette|poireau|haricot vert|poivron|aubergine|concombre|courge|navet|fenouil|asperge|artichaut|legume/)) return "🥦";
-  if (has(/oignon|echalote/)) return "🧅";
-  if (has(/lentille|pois chiche|haricot|\bfeve\b|legumineuse|flageolet|\bpois\b/)) return "🫘";
-
-  // Noix, huiles, sucré & boissons
-  if (has(/noix|amande|noisette|cajou|pistache|cacahuete|pignon/)) return "🥜";
-  if (has(/huile|\bolive/)) return "🫒";
-  if (has(/chocolat|cacao/)) return "🍫";
-  if (has(/glace|sorbet|creme glacee/)) return "🍨";
-  if (has(/gateau|\bcake\b|tarte|patisserie|crepe|gaufre|\bflan\b|mousse/)) return "🍰";
-  if (has(/oreo|biscuit|cookie|sable|madeleine|barre/)) return "🍪";
-  if (has(/bonbon|confiserie|nougat|caramel/)) return "🍬";
-  if (has(/miel|confiture|sirop/)) return "🍯";
-  if (has(/cafe|expresso|espresso/)) return "☕";
-  if (has(/\bthe\b|infusion|tisane/)) return "🍵";
-  if (has(/\bjus\b|smoothie|nectar/)) return "🧃";
-  if (has(/soda|cola|limonade/)) return "🥤";
-  if (has(/\beau\b|water/)) return "💧";
-  if (has(/\bvin\b|champagne|rhum|whisky|cognac|vodka|aperitif/)) return "🍷";
-  if (has(/biere|cidre/)) return "🍺";
-
-  // Repli par rayon
-  const c = deaccent(food.category);
-  if (/fruit|legume/.test(c)) return "🥗";
-  if (/viande|poisson|proteine/.test(c)) return "🍖";
-  if (/laitier|cremerie/.test(c)) return "🥛";
-  if (/cereale|pain/.test(c)) return "🍞";
-  if (/complement/.test(c)) return "💊";
-  if (/boisson/.test(c)) return "🥤";
-  return "🍽️";
+// Photo du produit si on l'a, sinon pictogramme de l'aliment (aussi quand la photo ne charge pas, hors ligne par exemple).
+export function FoodPicture({ food }: { food?: Food }) {
+  const [broken, setBroken] = useState("");
+  const photo = food?.imageUrl && food.imageUrl !== broken ? food.imageUrl : undefined;
+  return photo
+    ? <img src={photo} alt="" loading="lazy" className="food-photo" onError={() => setBroken(photo)} />
+    : <img src={foodImage(foodIcon(food))} alt="" loading="lazy" className="food-picto" />;
 }
 export function ProductResults({ foods, selectedId, onSelect }: { foods: Food[]; selectedId: string; onSelect: (id: string) => void }) {
   if (!foods.length) return null;
-  return <div className="product-results"><div className="result-title">Meilleurs résultats</div>{foods.map(f => <button type="button" key={f.id} className={`product-choice ${selectedId === f.id ? "active" : ""}`} onClick={() => onSelect(f.id)}><span className="mini-food-icon">{f.imageUrl ? <img src={f.imageUrl} alt=""/> : foodIcon(f)}</span><span className="product-choice-text"><strong>{f.name}</strong><small>{f.brand ? `${f.brand} · ` : ""}{f.macros.kcal} kcal/100g · {f.barcode ? `CB ${f.barcode} · ` : ""}{isPieceInput(f) ? `1 ${f.servingLabel || "portion"} ≈ ${estimateServingGrams(f)} g · ` : ""}{sourceLabel(f)}</small></span><span className={`source-badge ${sourceTone(f)}`}>{sourceLabel(f)}</span></button>)}</div>;
+  return <div className="product-results"><div className="result-title">Meilleurs résultats</div>{foods.map(f => <button type="button" key={f.id} className={`product-choice ${selectedId === f.id ? "active" : ""}`} onClick={() => onSelect(f.id)}><span className="mini-food-icon"><FoodPicture food={f} /></span><span className="product-choice-text"><strong>{f.name}</strong><small>{f.brand ? `${f.brand} · ` : ""}{num(f.macros.kcal, 0)} kcal/100g · {isPieceInput(f) ? `1 ${f.servingLabel || "portion"} ≈ ${estimateServingGrams(f)} g · ` : ""}{sourceLabel(f)}</small></span><span className={`source-badge ${sourceTone(f)}`}>{sourceLabel(f)}</span></button>)}</div>;
 }
 export function ProductCard({ food, qty, macros, isFavorite, onToggleFavorite }: { food: Food; qty: number; macros: { kcal: number; protein: number; carbs: number; fat: number; fiber: number; grams: number }; isFavorite?: boolean; onToggleFavorite?: () => void }) {
   const [nnInfo, setNnInfo] = useState(false);
   const portion = isPieceInput(food) ? `1 ${food.servingLabel || "pièce"} ≈ ${estimateServingGrams(food)} g` : "Valeurs pour 100 g/ml";
   const selected = isPieceInput(food) ? `${qty} ${qty > 1 ? `${food.servingLabel || "pièce"}s` : (food.servingLabel || "pièce")} ≈ ${macros.grams} g` : `${qty} ${food.unit}`;
-  return <><div className="product-card"><div className="product-image" aria-hidden="true">{food.imageUrl ? <img src={food.imageUrl} alt=""/> : <span>{foodIcon(food)}</span>}</div><div className="product-info"><div className="product-topline"><span className={`source-badge ${sourceTone(food)}`}>{sourceLabel(food)}</span><span className={`source-badge ${food.reliability === "estime" ? "estimated" : "manual"}`}>{RELIABILITY[food.reliability]}</span><NutriScoreBadge grade={food.nutriScore}/><NovaBadge group={food.novaGroup}/>{(food.nutriScore || food.novaGroup) ? <button type="button" className="info-link" onClick={()=>setNnInfo(true)} aria-label="Comprendre le Nutri-Score et le groupe NOVA"><i className="info-i">i</i></button> : null}{onToggleFavorite &&<button type="button" className={`fav-btn ${isFavorite ? "on" : ""}`} onClick={onToggleFavorite} aria-label={isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"} title={isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"}><Star size={20} className="ic" aria-hidden="true" /></button>}</div><h3>{food.name}</h3><p className="muted">{food.brand ? `Marque : ${food.brand} · ` : ""}{portion}{food.barcode ? ` · Code-barres : ${food.barcode}` : ""}</p><p className="product-selected">Sélection : <strong>{selected}</strong></p>{food.ingredientsText && <p className="ingredients-note"><strong>Ingrédients :</strong> {food.ingredientsText.length > 240 ? `${food.ingredientsText.slice(0, 240)}…` : food.ingredientsText}</p>}{food.sourceRef && <p className="product-source-note">{food.sourceRef}</p>}</div></div><NutriNovaInfoModal open={nnInfo} onClose={()=>setNnInfo(false)} grade={food.nutriScore} group={food.novaGroup}/></>;
+  return <><div className="product-card"><div className="product-image" aria-hidden="true"><FoodPicture food={food} /></div><div className="product-info"><div className="product-topline"><span className={`source-badge ${sourceTone(food)}`}>{sourceLabel(food)}</span><span className={`source-badge ${food.reliability === "estime" ? "estimated" : "manual"}`}>{RELIABILITY[food.reliability]}</span><NutriScoreBadge grade={food.nutriScore}/><NovaBadge group={food.novaGroup}/>{(food.nutriScore || food.novaGroup) ? <button type="button" className="info-link" onClick={()=>setNnInfo(true)} aria-label="Comprendre le Nutri-Score et le groupe NOVA"><i className="info-i">i</i></button> : null}{onToggleFavorite &&<button type="button" className={`fav-btn ${isFavorite ? "on" : ""}`} onClick={onToggleFavorite} aria-label={isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"} title={isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"}><Star size={20} className="ic" aria-hidden="true" /></button>}</div><h3>{food.name}</h3><p className="muted">{food.brand ? `Marque : ${food.brand} · ` : ""}{portion}{food.barcode ? ` · Code-barres : ${food.barcode}` : ""}</p><p className="product-selected">Sélection : <strong>{selected}</strong></p>{food.ingredientsText && <p className="ingredients-note"><strong>Ingrédients :</strong> {food.ingredientsText.length > 240 ? `${food.ingredientsText.slice(0, 240)}…` : food.ingredientsText}</p>}{food.sourceRef && <p className="product-source-note">{food.sourceRef}</p>}</div></div><NutriNovaInfoModal open={nnInfo} onClose={()=>setNnInfo(false)} grade={food.nutriScore} group={food.novaGroup}/></>;
 }
 
 export function MicroInline({ food }: { food: Food }) {

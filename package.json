@@ -9,6 +9,8 @@
     "lint": "next lint",
     "test": "node --test lib/*.test.ts",
     "import:ciqual": "node scripts/import-ciqual.cjs data-sources/ciqual.xlsx",
+    "import:ciqual-energy": "node scripts/ciqual-energy.cjs data-sources/ciqual.xlsx",
+    "import:marques": "node scripts/import-marques.cjs",
     "import:ciqual:xml": "node scripts/import-ciqual-xml.cjs"
   },
   "dependencies": {

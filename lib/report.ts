@@ -1,3 +1,4 @@
+import { isoDay as iso, trackingDays } from "@/lib/journal";
 import { COACH_PROGRAMS, isCoachProgram, logMacros } from "@/lib/nutrition";
 import type { MealLogItem, Profile, Targets, WeightLog } from "@/lib/types";
 
@@ -15,8 +16,6 @@ export type WeeklyReport = {
   weightDeltaPct: number | null;
   zone: "ok" | "sous" | "dessus" | null;
 };
-
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 const LABELS = {
   fr: {
@@ -56,10 +55,11 @@ export function buildWeeklyReport(opts: {
   const lang = opts.lang === "es" ? "es" : "fr";
   const L = LABELS[lang];
   const asOf = opts.asOf ? new Date(opts.asOf) : new Date();
-  const days: string[] = [];
-  for (let i = 6; i >= 0; i--) { const d = new Date(asOf); d.setDate(d.getDate() - i); days.push(iso(d)); }
-  const prevStart = new Date(asOf); prevStart.setDate(prevStart.getDate() - 13);
-  const prevEnd = new Date(asOf); prevEnd.setDate(prevEnd.getDate() - 7);
+  // La semaine s'arrête à hier tant que la journée en cours est à peine commencée.
+  const days = trackingDays(7, asOf, (d) => logMacros(opts.logs, d).kcal).reverse();
+  const end = new Date(`${days[6]}T12:00:00`);
+  const prevStart = new Date(end); prevStart.setDate(prevStart.getDate() - 13);
+  const prevEnd = new Date(end); prevEnd.setDate(prevEnd.getDate() - 7);
 
   const n0 = (x: number) => Math.round(x).toLocaleString(L.locale);
   const n1 = (x: number) => (Math.round(x * 10) / 10).toLocaleString(L.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });

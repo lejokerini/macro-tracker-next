@@ -1,4 +1,5 @@
 import { findFood } from "@/lib/food-engine";
+import { trackingDays } from "@/lib/journal";
 import type { CoachProgram, GoalType, MealLogItem, Profile, Recipe, RecipeIngredient, Targets, WeightLog } from "@/lib/types";
 
 // ---------------------------------------------------------------------------
@@ -137,8 +138,7 @@ export function average7(weights: WeightLog[]) { const sorted=[...weights].sort(
 export function adaptiveTDEE(logs: MealLogItem[], weights: WeightLog[], periodDays = 21, asOf: Date = new Date()) {
   const localISO = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const asOfISO = localISO(asOf);
-  const dayList: string[] = [];
-  for (let i = 0; i < periodDays; i++) { const d = new Date(asOf); d.setDate(d.getDate() - i); dayList.push(localISO(d)); }
+  const dayList = trackingDays(periodDays, asOf, (d) => logMacros(logs, d).kcal);
   const loggedKcal = dayList.map((d) => logMacros(logs, d).kcal).filter((k) => k > 0);
   const daysLogged = loggedKcal.length;
   const cutoff = new Date(asOf); cutoff.setDate(cutoff.getDate() - periodDays);
@@ -190,9 +190,7 @@ export type EffortFuel = {
 };
 // Récap hebdomadaire : synthèse des 7 derniers jours pour une carte partageable.
 export function weeklyRecap(logs: MealLogItem[], weights: WeightLog[], days = 7) {
-  const localISO = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const dayList: string[] = [];
-  for (let i = 0; i < days; i++) { const d = new Date(); d.setDate(d.getDate() - i); dayList.push(localISO(d)); }
+  const dayList = trackingDays(days, new Date(), (d) => logMacros(logs, d).kcal);
   const inWindow = new Set(dayList);
   let totalKcal = 0, totalP = 0, totalC = 0, totalF = 0, daysLogged = 0;
   for (const d of dayList) {

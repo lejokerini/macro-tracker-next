@@ -1,22 +1,28 @@
 "use client";
 
-import { ArrowLeft, Star } from "lucide-react";
+import { ArrowLeft, Check, Star } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "@/app/prep/prep.module.css";
 import { PREP_INFO, prepRecipes } from "@/data/prep-recipes";
 import { AISLES, AISLE_ORDER, PACKS, SHOP_ITEMS } from "@/data/prep-shop";
-import { ensureCiqualLoaded } from "@/lib/food-engine";
+import { STORAGE_KEY } from "@/lib/app-storage";
+import { type DeviceSync, syncDevice } from "@/lib/device-sync";
+import { ensureCiqualLoaded, findFood } from "@/lib/food-engine";
+import { isoDay, weekDates } from "@/lib/journal";
 import { sumIngredients } from "@/lib/nutrition";
+import { eatenSlots, togglePrepMeal } from "@/lib/prep-journal";
+import { recipeFood } from "@/lib/recipe-food";
+import { createBrowserSupabaseClient } from "@/lib/supabase";
 import {
-  autoFill, DAYS, DEFAULT_PREFS, euro, fitsPrefs, formatMinutes, formatQty, keepStatus, MEALS, mealFits, roundQty,
+  autoFill, dayOf, DAYS, DEFAULT_PREFS, euro, fitsPrefs, formatMinutes, formatQty, keepStatus, MEALS, mealFits, roundQty,
   SESSION_LABEL, SESSION_OF, sessionSummary, shoppingList, slotKey, weekStats,
   type DayKey, type MealKey, type PlanRecipe, type PortionNutrition, type PrepPrefs, type SessionKey, type SlotKey, type WeekPlan,
 } from "@/lib/prep-week";
 
 // Prep Semaine : recettes à préparer à l'avance sans four, planning en deux sessions de cuisine
-// et liste de courses par rayon. Les macros viennent de la base d'aliments Macrolens ; le plan,
-// les préférences, les favoris et les cases cochées restent sur le téléphone.
+// et liste de courses par rayon. Les macros viennent de la base d'aliments Macrolens. « Mangé »
+// ajoute la portion prévue au journal ; avec un compte, le planning est aussi sauvegardé en ligne.
 
 type View = "recettes" | "semaine" | "courses";
 const VIEWS: View[] = ["recettes", "semaine", "courses"];
@@ -37,6 +43,8 @@ const shopInfo = (name: string) => { const s = SHOP_ITEMS[name] || [0, 0, 0]; re
 const packOf = (name: string) => PACKS[name];
 const fx = (f: number) => "×" + String(Math.round(f * 10) / 10).replace(".", ",");
 
+const DAY_KEYS = DAYS.map(d => d[0]);
+
 type FullNutrition = PortionNutrition & { carbs: number; fat: number };
 
 function load<T>(key: string, fallback: T): T {
@@ -54,7 +62,13 @@ export default function PrepApp() {
   const [checked, setCheckedState] = useState<Set<string>>(new Set());
   const [toastMsg, setToastMsg] = useState("");
   const [dialog, setDialog] = useState<null | { kind: "recipe"; id: string; focusPlan?: boolean } | { kind: "picker"; slot: SlotKey } | { kind: "prefs" } | { kind: "copy"; text: string }>(null);
+  const [today, setToday] = useState("");
+  const [eaten, setEaten] = useState<Set<string>>(new Set());
+  const [sync, setSync] = useState<DeviceSync | "">("");
+  const [change, setChange] = useState(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const supabase = useMemo(() => createBrowserSupabaseClient(), []);
+  const dates = useMemo(() => (today ? weekDates(new Date(`${today}T12:00:00`)) : []), [today]);
 
   const toast = useCallback((m: string) => {
     setToastMsg(m);
@@ -62,23 +76,56 @@ export default function PrepApp() {
     toastTimer.current = setTimeout(() => setToastMsg(""), 2400);
   }, []);
 
-  useEffect(() => {
-    setPrefsState({ ...DEFAULT_PREFS, ...load<Partial<PrepPrefs>>("prefs", {}) });
+  const readDevice = useCallback(() => {
+    const day = isoDay(new Date());
     const stored = load<WeekPlan | null>("plan", null);
-    setPlanState(stored ?? SAMPLE);
+    setToday(day);
+    setPrefsState({ ...DEFAULT_PREFS, ...load<Partial<PrepPrefs>>("prefs", {}) });
+    if (stored) setPlanState(stored);
     setFavsState(new Set(load<string[]>("favs", [])));
     setCheckedState(new Set(load<string[]>("checked", [])));
+    setEaten(eatenSlots(localStorage, weekDates(new Date(`${day}T12:00:00`)), Object.keys(stored ?? SAMPLE), DAY_KEYS));
+    return stored !== null;
+  }, []);
+
+  useEffect(() => {
+    if (!readDevice()) {
+      setPlanState(SAMPLE);
+      setTimeout(() => toast("Exemple de semaine chargé, modifie-le librement"), 500);
+    }
     const h = location.hash.slice(1) as View;
     if (VIEWS.includes(h)) setViewState(h);
-    if (!stored) setTimeout(() => toast("Exemple de semaine chargé, modifie-le librement"), 500);
     ensureCiqualLoaded().then(() => setReady(true));
-  }, [toast]);
+    // Retour sur la page, ou changement fait dans un autre onglet : on relit l'appareil, puis le cloud.
+    const onVisible = () => { if (document.visibilityState === "visible") { readDevice(); setChange(n => n + 1); } };
+    const onStorage = (e: StorageEvent) => { if (e.key === STORAGE_KEY || e.key?.startsWith("prep-")) readDevice(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("storage", onStorage);
+    return () => { document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("storage", onStorage); };
+  }, [readDevice, toast]);
+
+  // Sauvegarde en ligne : à l'ouverture, puis peu après chaque changement.
+  useEffect(() => {
+    if (!supabase) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const result = data.session ? await syncDevice(supabase, data.session.user.id, localStorage) : "";
+        if (cancelled) return;
+        setSync(result);
+        if (result === "saved") readDevice();
+      } catch { if (!cancelled) setSync("error"); }
+    }, change ? 1200 : 0);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [supabase, change, readDevice]);
+  const saveAndSync = (key: string, v: unknown) => { save(key, v); setChange(n => n + 1); };
 
   const go = (v: View) => { setViewState(v); history.replaceState(null, "", "#" + v); window.scrollTo(0, 0); };
-  const setPrefs = (p: PrepPrefs) => { setPrefsState(p); save("prefs", p); };
-  const setPlan = (p: WeekPlan) => { setPlanState(p); save("plan", p); };
-  const toggleFav = (id: string) => { const n = new Set(favs); if (n.has(id)) n.delete(id); else n.add(id); setFavsState(n); save("favs", [...n]); };
-  const setChecked = (n: Set<string>) => { setCheckedState(n); save("checked", [...n]); };
+  const setPrefs = (p: PrepPrefs) => { setPrefsState(p); saveAndSync("prefs", p); };
+  const setPlan = (p: WeekPlan) => { setPlanState(p); setEaten(eatenSlots(localStorage, dates, Object.keys(p), DAY_KEYS)); saveAndSync("plan", p); };
+  const toggleFav = (id: string) => { const n = new Set(favs); if (n.has(id)) n.delete(id); else n.add(id); setFavsState(n); saveAndSync("favs", [...n]); };
+  const setChecked = (n: Set<string>) => { setCheckedState(n); saveAndSync("checked", [...n]); };
 
   // Valeurs par portion, calculées avec la base Ciqual une fois chargée.
   const nutrition = useMemo(() => {
@@ -94,6 +141,17 @@ export default function PrepApp() {
   }, [ready]);
   const nutr = useCallback((id: string) => nutrition.get(id), [nutrition]);
   const stats = useMemo(() => weekStats(plan, nutr, prefs), [plan, nutr, prefs]);
+
+  // Une portion à la taille prévue par le planning ; un second appui la retire du journal.
+  function toggleEaten(slot: SlotKey) {
+    const recipe = prepRecipes.find(r => r.id === plan[slot]);
+    const food = recipe && recipeFood(recipe, findFood);
+    if (!food) { toast("Impossible de calculer les calories de ce repas"); return; }
+    const result = togglePrepMeal(localStorage, { day: dates[DAY_KEYS.indexOf(dayOf(slot))], slot, food, portions: stats.factor });
+    if (result === "failed") { toast("Pas enregistré : le stockage de l'appareil est plein"); return; }
+    setPlan(plan);
+    toast(result === "added" ? `Ajouté au journal : ${Math.round((food.macros.kcal * food.servingGrams! * stats.factor) / 100)} kcal` : "Retiré du journal");
+  }
 
   function runAutoFill() {
     const best = autoFill(RECIPES, prefs, favs, nutr);
@@ -119,7 +177,7 @@ export default function PrepApp() {
       </header>
       <main className={cx(styles.wrap, styles.main)}>
         {view === "recettes" && <Recipes prefs={prefs} plan={plan} favs={favs} toggleFav={toggleFav} nutr={nutr} open={(id, focusPlan) => setDialog({ kind: "recipe", id, focusPlan })} openPrefs={() => setDialog({ kind: "prefs" })} />}
-        {view === "semaine" && <Week plan={plan} prefs={prefs} stats={stats} nutr={nutr}
+        {view === "semaine" && <Week plan={plan} prefs={prefs} stats={stats} nutr={nutr} dates={dates} today={today} eaten={eaten} onEaten={ready ? toggleEaten : undefined} sync={sync}
           onPick={slot => setDialog({ kind: "picker", slot })} onOpen={id => setDialog({ kind: "recipe", id })}
           onClear={slot => { const p = { ...plan }; delete p[slot]; setPlan(p); }}
           onSample={() => { setPlan({ ...SAMPLE }); toast("Semaine du 21 au 28/11 chargée"); }}
@@ -290,16 +348,42 @@ function RecipeDialog({ id, focusPlan, prefs, plan, nutr, close, save }: { id: s
 }
 
 /* ---------- Semaine ---------- */
-function Week({ plan, prefs, stats, nutr, onPick, onOpen, onClear, onSample, onEmpty, onAuto }: { plan: WeekPlan; prefs: PrepPrefs; stats: ReturnType<typeof weekStats>; nutr: (id: string) => FullNutrition | undefined; onPick: (s: SlotKey) => void; onOpen: (id: string) => void; onClear: (s: SlotKey) => void; onSample: () => void; onEmpty: () => void; onAuto: () => void }) {
+const SYNC_NOTE: Record<DeviceSync | "", string> = {
+  "": "Planning gardé sur cet appareil. Connecte-toi dans l'appli pour le retrouver partout.",
+  saved: "Planning sauvegardé en ligne.",
+  off: "Planning gardé sur cet appareil : la sauvegarde automatique est coupée.",
+  "other-account": "Pas sauvegardé en ligne : les données de cet appareil viennent d'un autre compte.",
+  error: "Pas encore sauvegardé en ligne. Nouvel essai au prochain changement.",
+};
+
+function Week({ plan, prefs, stats, nutr, dates, today, eaten, onEaten, sync, onPick, onOpen, onClear, onSample, onEmpty, onAuto }: { plan: WeekPlan; prefs: PrepPrefs; stats: ReturnType<typeof weekStats>; nutr: (id: string) => FullNutrition | undefined; dates: string[]; today: string; eaten: Set<string>; onEaten?: (s: SlotKey) => void; sync: DeviceSync | ""; onPick: (s: SlotKey) => void; onOpen: (id: string) => void; onClear: (s: SlotKey) => void; onSample: () => void; onEmpty: () => void; onAuto: () => void }) {
   const pct = Math.min(100, (stats.cost / prefs.budget) * 100), over = stats.cost > prefs.budget;
+  const todayKey = DAY_KEYS[dates.indexOf(today)];
+  const todayMeals = todayKey ? MEALS.map(([m, ml]) => ({ slot: slotKey(todayKey, m), label: ml, recipe: byId(plan[slotKey(todayKey, m)] ?? "") })).filter(x => x.recipe) : [];
+  const eatenButton = (slot: SlotKey, title: string) => (
+    <button className={cx(styles.eat, eaten.has(slot) && styles.eaten)} type="button" disabled={!onEaten} aria-pressed={eaten.has(slot)} aria-label={`Mangé : ${title}`} onClick={() => onEaten?.(slot)}>
+      {eaten.has(slot) && <Check size={16} aria-hidden="true" />}Mangé
+    </button>
+  );
   return (
     <section>
       <div className={styles.head}>
-        <div><h2>Ma semaine</h2><p className={styles.lede}>Deux sessions de cuisine : dimanche pour lundi à mercredi, mercredi soir pour jeudi à dimanche. Clique sur une case pour choisir un plat.</p></div>
+        <div><h2>Ma semaine</h2><p className={styles.lede}>Deux sessions de cuisine : dimanche pour lundi à mercredi, mercredi soir pour jeudi à dimanche. Clique sur une case pour choisir un plat.</p><p className={styles.hint} style={{ margin: "4px 0 0" }} role="status">{SYNC_NOTE[sync]}</p></div>
         <button className={styles.btn} type="button" onClick={onSample}>Semaine du 21/11</button>
         <button className={styles.btn} type="button" onClick={onEmpty}>Vider</button>
         <button className={cx(styles.btn, styles.primary)} type="button" onClick={onAuto}>Remplir automatiquement</button>
       </div>
+      {todayMeals.length > 0 && <div className={styles.today}>
+        <h3>Aujourd&apos;hui</h3>
+        <p className={styles.hint}>« Mangé » ajoute la portion prévue à ton journal.</p>
+        {todayMeals.map(({ slot, label, recipe }) => { const n = nutr(recipe!.id); return (
+          <div key={slot} className={styles.todayMeal}>
+            <div><span className={styles.lbl}>{label}</span><strong>{recipe!.title}</strong>
+              <span className={styles.hint}>{n ? `${Math.round(n.kcal * stats.factor)} kcal · ${Math.round(n.protein * stats.factor)} g de protéines` : "…"}</span></div>
+            {eatenButton(slot, recipe!.title)}
+          </div>
+        ); })}
+      </div>}
       <div className={styles.summary}>
         <div className={styles.stat}><span className={styles.lbl}>Courses estimées</span><span className={cx(styles.big, over && styles.bigWarn)}>{euro(stats.cost)}</span><span className={styles.hint}>sur {prefs.budget} € de budget</span><div className={styles.bar}><i style={{ width: pct + "%" }} className={over ? styles.over : undefined} /></div></div>
         <div className={styles.stat}><span className={styles.lbl}>Calories par jour</span><span className={styles.big}>{Math.round(stats.kcal / 10) * 10}</span><span className={styles.hint}>objectif {prefs.kcal || "non défini"}{prefs.kcal ? ` kcal · portions ${fx(stats.factor)}` : ""}</span></div>
@@ -316,6 +400,7 @@ function Week({ plan, prefs, stats, nutr, onPick, onOpen, onClear, onSample, onE
               return <td key={d} className={d === "jeu" ? styles.sep : undefined}><div className={styles.slot}>{r ? <>
                 <button className={styles.slotName} type="button" onClick={() => onOpen(r.id)}>{r.title}</button>
                 <div className={styles.slotRow}>{st === "freeze" && <span className={styles.pill}>À congeler</span>}{st === "too-late" && <span className={cx(styles.pill, styles.warm)}>J+{age} : trop tard</span>}
+                  {dates[DAY_KEYS.indexOf(d)] <= today && eatenButton(s, r.title)}
                   <button className={styles.x} type="button" onClick={() => onClear(s)} aria-label="Retirer">Retirer</button></div>
               </> : <button className={styles.addslot} type="button" onClick={() => onPick(s)}>+ Choisir</button>}</div></td>;
             })}</tr>

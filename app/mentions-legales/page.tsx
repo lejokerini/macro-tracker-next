@@ -54,12 +54,17 @@ export default function MentionsLegalesPage() {
         <li>
           <strong>Open Food Facts</strong>, base collaborative de produits alimentaires
           (<a href="https://world.openfoodfacts.org" rel="noopener noreferrer" target="_blank">openfoodfacts.org</a>),
-          sous licence Open Database License (ODbL).
+          sous licence Open Database License (ODbL). Les photos des produits viennent de la même base (licence CC BY-SA).
         </li>
       </ul>
       <p>
         Ces valeurs sont des moyennes ou des données déclarées par les fabricants et les contributeurs : elles peuvent
-        différer de ce que contient réellement ton assiette.
+        différer de ce que contient réellement ton assiette. Quand Ciqual ne publie pas les calories d&apos;un aliment,
+        elles sont calculées à partir de sa composition et l&apos;aliment est marqué « Estimé ».
+      </p>
+      <p>
+        Pictogrammes d&apos;aliments : <strong>Fluent Emoji</strong> de Microsoft, sous
+        {" "}<a href="/food/LICENSE.txt">licence MIT</a>.
       </p>
 
       <h2>Avertissement santé</h2>
