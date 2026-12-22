@@ -584,7 +584,7 @@ body:has(.snap-overlay,.sheet-overlay){overflow:hidden}
   .recipe-detail .row .btn{flex:1 1 auto}
   .recipe-detail>.space,.recipe-detail>.space>.row{align-items:stretch;width:100%}
   .recipe-detail>.space{margin-bottom:12px}
-  .snap-modal .grid .span-4~.span-4{grid-column:span 6}
+  .snap-modal .grid .span-4~.span-4,.snap-modal .grid .span-6{grid-column:span 6}
   .chips{gap:4px}
   .snap-overlay{padding:0;align-items:flex-end}
   .snap-modal{margin:auto 0 0;max-width:none;border-radius:24px 24px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom))}
