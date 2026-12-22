@@ -63,11 +63,11 @@ export default function BodyFatModal({
         <p className="muted">{tr("bf.method")}</p>
 
         <div className="grid" style={{ marginTop: 8 }}>
-          <div className="span-6"><label>{tr("prof.sex")}</label><select value={sex} onChange={(e) => setSex(e.target.value as "homme" | "femme")}><option value="homme">{tr("prof.male")}</option><option value="femme">{tr("prof.female")}</option></select></div>
-          <div className="span-6"><label>{tr("bf.height")}</label><input inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} placeholder="ex. 178" /></div>
-          <div className="span-6"><label>{tr("bf.neck")}</label><input inputMode="decimal" value={neck} onChange={(e) => setNeck(e.target.value)} placeholder="ex. 38" /></div>
-          <div className="span-6"><label>{tr("bf.waist")}</label><input inputMode="decimal" value={waist} onChange={(e) => setWaist(e.target.value)} placeholder="ex. 82" /></div>
-          {sex === "femme" && <div className="span-6"><label>{tr("bf.hip")}</label><input inputMode="decimal" value={hip} onChange={(e) => setHip(e.target.value)} placeholder="ex. 96" /></div>}
+          <div className="span-6"><label htmlFor="prof-sex">{tr("prof.sex")}</label><select id="prof-sex" value={sex} onChange={(e) => setSex(e.target.value as "homme" | "femme")}><option value="homme">{tr("prof.male")}</option><option value="femme">{tr("prof.female")}</option></select></div>
+          <div className="span-6"><label htmlFor="bf-height">{tr("bf.height")}</label><input id="bf-height" inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} placeholder="ex. 178" /></div>
+          <div className="span-6"><label htmlFor="bf-neck">{tr("bf.neck")}</label><input id="bf-neck" inputMode="decimal" value={neck} onChange={(e) => setNeck(e.target.value)} placeholder="ex. 38" /></div>
+          <div className="span-6"><label htmlFor="bf-waist">{tr("bf.waist")}</label><input id="bf-waist" inputMode="decimal" value={waist} onChange={(e) => setWaist(e.target.value)} placeholder="ex. 82" /></div>
+          {sex === "femme" && <div className="span-6"><label htmlFor="bf-hip">{tr("bf.hip")}</label><input id="bf-hip" inputMode="decimal" value={hip} onChange={(e) => setHip(e.target.value)} placeholder="ex. 96" /></div>}
         </div>
 
         <div className="bf-result">

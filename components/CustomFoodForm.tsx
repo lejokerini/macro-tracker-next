@@ -158,26 +158,26 @@ export default function CustomFoodForm({
       </div>
 
       <div className="cf-grid">
-        <div className="cf-wide"><label>{tr("cf.name")}</label><input value={f.name} onChange={set("name")} placeholder={tr("cf.namePh")} /></div>
-        <div className="cf-wide"><label>{tr("cf.brand")}</label><input value={f.brand} onChange={set("brand")} placeholder={tr("cf.optional")} /></div>
+        <div className="cf-wide"><label htmlFor="cf-name">{tr("cf.name")}</label><input id="cf-name" value={f.name} onChange={set("name")} placeholder={tr("cf.namePh")} /></div>
+        <div className="cf-wide"><label htmlFor="cf-brand">{tr("cf.brand")}</label><input id="cf-brand" value={f.brand} onChange={set("brand")} placeholder={tr("cf.optional")} /></div>
         <div className="cf-wide">
-          <label>{tr("cf.valuesFor")}</label>
-          <div className="row">
+          <span className="flabel" id="cf-per">{tr("cf.valuesFor")}</span>
+          <div className="row" role="group" aria-labelledby="cf-per">
             {(["100g", "100ml"] as const).map((p) => (
-              <button key={p} type="button" className={`filter-chip ${f.per === p ? "active" : ""}`} onClick={() => setF((x) => ({ ...x, per: p }))}>
+              <button key={p} type="button" className={`filter-chip ${f.per === p ? "active" : ""}`} aria-pressed={f.per === p} onClick={() => setF((x) => ({ ...x, per: p }))}>
                 {p === "100g" ? "100 g" : "100 ml"}
               </button>
             ))}
           </div>
         </div>
-        <div><label>{tr("cf.kcal")}</label><input inputMode="decimal" value={f.kcal} onChange={set("kcal")} placeholder="kcal" /></div>
-        <div><label>{tr("cf.protein")}</label><input inputMode="decimal" value={f.protein} onChange={set("protein")} placeholder="g" /></div>
-        <div><label>{tr("cf.carbs")}</label><input inputMode="decimal" value={f.carbs} onChange={set("carbs")} placeholder="g" /></div>
-        <div><label>{tr("cf.fat")}</label><input inputMode="decimal" value={f.fat} onChange={set("fat")} placeholder="g" /></div>
-        <div><label>{tr("cf.fiber")}</label><input inputMode="decimal" value={f.fiber} onChange={set("fiber")} placeholder="g" /></div>
-        <div><label>{tr("cf.sugars")}</label><input inputMode="decimal" value={f.sugars} onChange={set("sugars")} placeholder="g" /></div>
-        <div><label>{tr("cf.salt")}</label><input inputMode="decimal" value={f.salt} onChange={set("salt")} placeholder="g" /></div>
-        <div><label>{tr("cf.serving")}</label><input inputMode="decimal" value={f.servingGrams} onChange={set("servingGrams")} placeholder={tr("cf.optional")} /></div>
+        <div><label htmlFor="cf-kcal">{tr("cf.kcal")}</label><input id="cf-kcal" inputMode="decimal" value={f.kcal} onChange={set("kcal")} placeholder="kcal" /></div>
+        <div><label htmlFor="cf-protein">{tr("cf.protein")}</label><input id="cf-protein" inputMode="decimal" value={f.protein} onChange={set("protein")} placeholder="g" /></div>
+        <div><label htmlFor="cf-carbs">{tr("cf.carbs")}</label><input id="cf-carbs" inputMode="decimal" value={f.carbs} onChange={set("carbs")} placeholder="g" /></div>
+        <div><label htmlFor="cf-fat">{tr("cf.fat")}</label><input id="cf-fat" inputMode="decimal" value={f.fat} onChange={set("fat")} placeholder="g" /></div>
+        <div><label htmlFor="cf-fiber">{tr("cf.fiber")}</label><input id="cf-fiber" inputMode="decimal" value={f.fiber} onChange={set("fiber")} placeholder="g" /></div>
+        <div><label htmlFor="cf-sugars">{tr("cf.sugars")}</label><input id="cf-sugars" inputMode="decimal" value={f.sugars} onChange={set("sugars")} placeholder="g" /></div>
+        <div><label htmlFor="cf-salt">{tr("cf.salt")}</label><input id="cf-salt" inputMode="decimal" value={f.salt} onChange={set("salt")} placeholder="g" /></div>
+        <div><label htmlFor="cf-serving">{tr("cf.serving")}</label><input id="cf-serving" inputMode="decimal" value={f.servingGrams} onChange={set("servingGrams")} placeholder={tr("cf.optional")} /></div>
       </div>
       <p className="form-help">{tr("cf.per")} {unitWord}. {barcode ? `${tr("cf.barcodeKept")} ${barcode}.` : ""}</p>
       {mismatch && <p className="notice">{tr("cf.mismatch").replace("{kcal}", String(kcal)).replace("{computed}", String(computed))}</p>}

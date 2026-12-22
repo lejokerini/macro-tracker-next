@@ -1,6 +1,7 @@
 "use client";
 
 import { ProgressRing } from "@/components/app-widgets";
+import { num } from "@/lib/format";
 import type { MacroKind } from "@/components/MacroInfoModal";
 
 type Macros = { kcal: number; protein: number; carbs: number; fat: number; fiber: number };
@@ -18,15 +19,15 @@ export default function TodayPanel({ totals, targets, tr, onInfo, onKcalInfo }: 
   const sum = energy[0] + energy[1] + energy[2];
   return <div className="today span-8">
     <div className="today-ring">
-      <ProgressRing value={totals.kcal} max={targets?.kcal || 0} color="var(--ml-lime)" top={targets ? `${Math.abs(left)}` : `${totals.kcal}`} bottom={targets ? tr(left >= 0 ? "dash.left" : "dash.over") : tr("dash.noTarget")} />
-      <span>{targets ? <><b>{totals.kcal}</b> {tr("dash.eaten")} {targets.kcal}</> : tr("dash.needProfile")}</span>
+      <ProgressRing value={totals.kcal} max={targets?.kcal || 0} color="var(--ml-lime)" top={num(targets ? Math.abs(left) : totals.kcal, 0)} bottom={targets ? tr(left >= 0 ? "dash.left" : "dash.over") : tr("dash.noTarget")} />
+      <span>{targets ? <><b>{num(totals.kcal, 0)}</b> {tr("dash.eaten")} {num(targets.kcal, 0)}</> : tr("dash.needProfile")}</span>
       <button type="button" className="info-link" onClick={onKcalInfo}>{tr("dash.howKcal")}</button>
     </div>
     <div className="today-macros">
       {rows.map(r => {
         const inner = <>
           <span><i className="legend-dot" style={{ background: r.color }} />{r.label}{r.key !== "fiber" && <i className="info-i" aria-hidden="true">i</i>}</span>
-          <b>{r.value}{r.max ? <small> / {r.max} g</small> : <small> g</small>}</b>
+          <b>{num(r.value)}{r.max ? <small> / {num(r.max, 0)} g</small> : <small> g</small>}</b>
           <span className="bar"><i style={{ width: `${r.max ? Math.min(100, (r.value / r.max) * 100) : 0}%`, background: r.color }} /></span>
         </>;
         const kind = r.key;

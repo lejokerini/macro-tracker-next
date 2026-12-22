@@ -10,7 +10,7 @@
 :global(body):has(.root) { padding: 0; margin: 0; }
 .root * { box-sizing: border-box; }
 .root h1, .root h2, .root h3 { margin: 0; line-height: 1.15; text-wrap: balance; color: var(--ink); letter-spacing: -.01em; }
-.root button, .root input, .root select, .root textarea { font: inherit; color: inherit; }
+:where(.root) :where(button, input, select, textarea) { font: inherit; color: inherit; }
 .root button { cursor: pointer; }
 .root button:disabled { opacity: .5; cursor: default; }
 .root :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -149,7 +149,7 @@
 .detail { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .detail td { padding: 4px 0; border-top: 1px solid var(--line); vertical-align: top; }
 .detail td:last-child { text-align: right; color: var(--muted); }
-.toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--accent); color: var(--accent-ink); padding: 8px 16px; border-radius: 999px; font-size: 14px; z-index: 30; max-width: calc(100vw - 32px); text-align: center; }
+.toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--accent); color: var(--accent-ink); padding: 8px 16px; border-radius: 14px; width: max-content; max-width: calc(100vw - 32px); text-align: center; font-size: 14px; z-index: 30; max-width: calc(100vw - 32px); text-align: center; }
 @media (max-width: 520px) {
   .head h2 { font-size: 25px; } .brand span { display: none; } .tabs { width: 100%; } .tabs button { flex: 1; padding: 7px 6px; }
   .prevCell { display: none; } .ex { padding: 10px; }

@@ -5,7 +5,9 @@
 import { Star, X } from "lucide-react";
 import { useState } from "react";
 import { estimateServingGrams, isPieceInput } from "@/lib/food-engine";
+import { num } from "@/lib/format";
 import { MICRO_LABELS, MICRO_ORDER, type MicroKey } from "@/lib/micros";
+import type { Lang } from "@/lib/i18n";
 import type { Food, WeightLog } from "@/lib/types";
 
 export function cleanNumber(value: number) { return Math.abs(value) >= 10 ? Math.round(value) : Math.round(value * 100) / 100; }
@@ -22,12 +24,12 @@ export function QuantityPicker({ value, onChange, food, unit, onUnitChange }: { 
   const [focused, setFocused] = useState(false);
   return <div className="quantity-card">
     {controlled && <div className="unit-select"><span className="muted">Unité :</span>{(["piece", "g", "cl"] as const).map(u2 => <button key={u2} type="button" className={`filter-chip ${unit === u2 ? "active" : ""}`} onClick={() => onUnitChange!(u2)}>{u2 === "piece" ? "Pièce" : u2}</button>)}</div>}
-    <div className="space"><label style={{margin:0}}>Quantité</label><span className="muted">{isPiece ? `1 ${food?.servingLabel || "pièce"} ≈ ${estimateServingGrams(food)} g` : "Base 100 g/ml, calcul ajusté"}</span></div>
+    <div className="space"><strong style={{fontSize:14}}>Quantité</strong><span className="muted">{isPiece ? `1 ${food?.servingLabel || "pièce"} ≈ ${estimateServingGrams(food)} g` : "Base 100 g/ml, calcul ajusté"}</span></div>
     <div className="quantity-row">
-      <button type="button" className="qty-btn" onClick={()=>safeChange(value - stepV)}>−</button>
-      <input type="text" inputMode="decimal" value={focused ? text : String(value)} onFocus={e=>{ setFocused(true); setText(String(value)); e.currentTarget.select(); }} onBlur={()=>setFocused(false)} onChange={e=>{ const t=e.target.value; setText(t); if(t.trim()==="") return; const n=Number(t.replace(",",".")); if(Number.isFinite(n)) safeChange(n); }}/>
+      <button type="button" className="qty-btn" aria-label="Diminuer la quantité" onClick={()=>safeChange(value - stepV)}>−</button>
+      <input type="text" inputMode="decimal" aria-label="Quantité" value={focused ? text : String(value).replace(".", ",")} onFocus={e=>{ setFocused(true); setText(String(value)); e.currentTarget.select(); }} onBlur={()=>setFocused(false)} onChange={e=>{ const t=e.target.value; setText(t); if(t.trim()==="") return; const n=Number(t.replace(",",".")); if(Number.isFinite(n)) safeChange(n); }}/>
       <span className="unit-pill">{pill}</span>
-      <button type="button" className="qty-btn" onClick={()=>safeChange(value + stepV)}>+</button>
+      <button type="button" className="qty-btn" aria-label="Augmenter la quantité" onClick={()=>safeChange(value + stepV)}>+</button>
     </div>
     <div className="quick-qty">{quickValues.map(q => <button type="button" key={q} className={value===q ? "active" : ""} onClick={()=>safeChange(q)}>{q}{isPiece ? "" : effUnit}</button>)}</div>
   </div>;
@@ -39,6 +41,7 @@ export function sourceLabel(food: Food) {
   if (food.source === "manual") return "Base app";
   return "Estimé";
 }
+const RELIABILITY: Record<Food["reliability"], string> = { precis: "Précis", standard: "Standard", estime: "Estimé" };
 function sourceTone(food: Food) {
   if (food.source === "ciqual") return "ciqual";
   if (food.source === "openfoodfacts") return "off";
@@ -157,18 +160,18 @@ export function ProductCard({ food, qty, macros, isFavorite, onToggleFavorite }:
   const [nnInfo, setNnInfo] = useState(false);
   const portion = isPieceInput(food) ? `1 ${food.servingLabel || "pièce"} ≈ ${estimateServingGrams(food)} g` : "Valeurs pour 100 g/ml";
   const selected = isPieceInput(food) ? `${qty} ${qty > 1 ? `${food.servingLabel || "pièce"}s` : (food.servingLabel || "pièce")} ≈ ${macros.grams} g` : `${qty} ${food.unit}`;
-  return <><div className="product-card"><div className="product-image" aria-hidden="true">{food.imageUrl ? <img src={food.imageUrl} alt=""/> : <span>{foodIcon(food)}</span>}</div><div className="product-info"><div className="product-topline"><span className={`source-badge ${sourceTone(food)}`}>{sourceLabel(food)}</span><span className={`source-badge ${food.reliability === "estime" ? "estimated" : "manual"}`}>{food.reliability}</span><NutriScoreBadge grade={food.nutriScore}/><NovaBadge group={food.novaGroup}/>{(food.nutriScore || food.novaGroup) ? <button type="button" className="info-link" onClick={()=>setNnInfo(true)} aria-label="Comprendre le Nutri-Score et le groupe NOVA">ⓘ</button> : null}{onToggleFavorite &&<button type="button" className={`fav-btn ${isFavorite ? "on" : ""}`} onClick={onToggleFavorite} aria-label={isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"} title={isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"}><Star size={20} className="ic" aria-hidden="true" /></button>}</div><h3>{food.name}</h3><p className="muted">{food.brand ? `Marque : ${food.brand} · ` : ""}{portion}{food.barcode ? ` · Code-barres : ${food.barcode}` : ""}</p><p className="product-selected">Sélection : <strong>{selected}</strong></p>{food.ingredientsText && <p className="ingredients-note"><strong>Ingrédients :</strong> {food.ingredientsText.length > 240 ? `${food.ingredientsText.slice(0, 240)}…` : food.ingredientsText}</p>}{food.sourceRef && <p className="product-source-note">{food.sourceRef}</p>}<div className="product-macros"><span>{macros.kcal} kcal</span><span>P {macros.protein}g</span><span>G {macros.carbs}g</span><span>L {macros.fat}g</span></div></div></div><NutriNovaInfoModal open={nnInfo} onClose={()=>setNnInfo(false)} grade={food.nutriScore} group={food.novaGroup}/></>;
+  return <><div className="product-card"><div className="product-image" aria-hidden="true">{food.imageUrl ? <img src={food.imageUrl} alt=""/> : <span>{foodIcon(food)}</span>}</div><div className="product-info"><div className="product-topline"><span className={`source-badge ${sourceTone(food)}`}>{sourceLabel(food)}</span><span className={`source-badge ${food.reliability === "estime" ? "estimated" : "manual"}`}>{RELIABILITY[food.reliability]}</span><NutriScoreBadge grade={food.nutriScore}/><NovaBadge group={food.novaGroup}/>{(food.nutriScore || food.novaGroup) ? <button type="button" className="info-link" onClick={()=>setNnInfo(true)} aria-label="Comprendre le Nutri-Score et le groupe NOVA"><i className="info-i">i</i></button> : null}{onToggleFavorite &&<button type="button" className={`fav-btn ${isFavorite ? "on" : ""}`} onClick={onToggleFavorite} aria-label={isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"} title={isFavorite ? "Retirer des favoris" : "Ajouter aux favoris"}><Star size={20} className="ic" aria-hidden="true" /></button>}</div><h3>{food.name}</h3><p className="muted">{food.brand ? `Marque : ${food.brand} · ` : ""}{portion}{food.barcode ? ` · Code-barres : ${food.barcode}` : ""}</p><p className="product-selected">Sélection : <strong>{selected}</strong></p>{food.ingredientsText && <p className="ingredients-note"><strong>Ingrédients :</strong> {food.ingredientsText.length > 240 ? `${food.ingredientsText.slice(0, 240)}…` : food.ingredientsText}</p>}{food.sourceRef && <p className="product-source-note">{food.sourceRef}</p>}</div></div><NutriNovaInfoModal open={nnInfo} onClose={()=>setNnInfo(false)} grade={food.nutriScore} group={food.novaGroup}/></>;
 }
 
 export function MicroInline({ food }: { food: Food }) {
   const entries = MICRO_ORDER.filter(k => food.micros?.[k]).slice(0, 5);
   if (!entries.length) return <span className="muted">—</span>;
-  return <div>{entries.map(k => <span className="tag" key={k}>{MICRO_LABELS[k].label} {cleanNumber(Number(food.micros?.[k] || 0))}{MICRO_LABELS[k].unit}</span>)}</div>;
+  return <>{entries.map(k => `${MICRO_LABELS[k].label} ${num(cleanNumber(Number(food.micros?.[k] || 0)), 2)} ${MICRO_LABELS[k].unit}`).join(" · ")}</>;
 }
-export function MicroPanel({ title, micros, onInfo }: { title: string; micros: Partial<Record<MicroKey, number>>; onInfo?: (k: MicroKey) => void }) {
+export function MicroPanel({ title, micros, onInfo, empty = "Aucune donnée micro disponible pour cet aliment." }: { title: string; empty?: string; micros: Partial<Record<MicroKey, number>>; onInfo?: (k: MicroKey) => void }) {
   const groups = ["Vitamines", "Minéraux", "Autres"] as const;
   const hasAny = MICRO_ORDER.some(k => Number(micros[k] || 0) > 0);
-  if (!hasAny) return <div className="micro-panel"><strong>{title}</strong><p className="muted">Aucune donnée micro disponible pour cet aliment.</p></div>;
+  if (!hasAny) return <div className="micro-panel"><strong>{title}</strong><p className="muted">{empty}</p></div>;
   return <div className="micro-panel"><strong>{title}</strong>{onInfo && <p className="form-help" style={{margin:"4px 0 0"}}>Touche un élément pour son rôle et l'apport conseillé.</p>}{groups.map(group => {
     const keys = MICRO_ORDER.filter(k => MICRO_LABELS[k].group === group && Number(micros[k] || 0) > 0);
     if (!keys.length) return null;
@@ -176,7 +179,7 @@ export function MicroPanel({ title, micros, onInfo }: { title: string; micros: P
       const info = MICRO_LABELS[k];
       const v = cleanNumber(Number(micros[k] || 0));
       const pct = info.rda ? Math.round((Number(micros[k] || 0) / info.rda) * 100) : 0;
-      return <button key={k} type="button" className="micro-cell" onClick={() => onInfo?.(k)} disabled={!onInfo}><span>{info.label}{onInfo && <span className="info-i">i</span>}</span><strong>{v}{info.unit}<small>{info.limit ? `${pct}% max` : `${pct}% VNR`}</small></strong></button>;
+      return <button key={k} type="button" className="micro-cell" onClick={() => onInfo?.(k)} disabled={!onInfo}><span>{info.label}{onInfo && <span className="info-i">i</span>}</span><strong>{num(v, 2)} {info.unit}<small>{info.limit ? `${pct}% max` : `${pct}% VNR`}</small></strong></button>;
     })}</div></div>;
   })}</div>;
 }
@@ -300,20 +303,25 @@ export function MicroDetailModal({ micro, onClose }: { micro: MicroKey | null; o
     </div>
   );
 }
-export function HistoryChart({ points, target }: { points: { kcal: number; label: string }[]; target?: number }) {
+const shortDate = (iso: string | number, lang: Lang) => new Date(typeof iso === "string" ? `${iso}T12:00:00` : iso).toLocaleDateString(lang === "es" ? "es-ES" : "fr-FR", { day: "numeric", month: "short" });
+
+// Calories par jour (ou par semaine, par mois) en barres : un jour non renseigné reste vide.
+export function HistoryChart({ points, target, lang, targetLabel }: { points: { kcal: number; label: string }[]; target?: number; lang: Lang; targetLabel: string }) {
   if (points.length < 2) return <div className="chart row" style={{ justifyContent: "center" }}>Pas encore assez de données pour tracer une courbe.</div>;
-  const values = points.map(p => p.kcal);
-  const maxV = Math.max(target || 0, ...values, 1);
-  const range = Math.max(1, maxV);
-  const y = (v: number) => 100 - (v / range) * 90 - 5;
-  const line = points.map((p, i) => `${(i / (points.length - 1)) * 100},${y(p.kcal)}`).join(" ");
-  const targetY = target ? y(target) : null;
-  return (
-    <svg className="chart" viewBox="0 0 100 100" preserveAspectRatio="none">
-      {targetY !== null && <line x1="0" y1={targetY} x2="100" y2={targetY} stroke="currentColor" vectorEffect="non-scaling-stroke" strokeWidth="1.5" strokeDasharray="6 6" opacity="0.45" />}
-      <polyline points={line} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" strokeWidth="3" />
-    </svg>
-  );
+  const max = Math.max(target || 0, ...points.map(p => p.kcal), 1) * 1.12;
+  const few = points.length <= 7;
+  return <figure className="bars">
+    <div className="bars-plot">
+      {!!target && <div className="bars-target" style={{ bottom: `${(target / max) * 100}%` }}><span>{targetLabel} {num(target, 0)}</span></div>}
+      {points.map(p => <div className="bars-col" key={p.label} title={`${shortDate(p.label, lang)} : ${p.kcal ? `${num(p.kcal, 0)} kcal` : "—"}`}>
+        {few && p.kcal > 0 && <small>{num(p.kcal, 0)}</small>}
+        <i className={p.kcal ? undefined : "none"} style={{ height: `${(p.kcal / max) * 100}%` }} />
+      </div>)}
+    </div>
+    <figcaption>{few
+      ? points.map(p => <span key={p.label}>{new Date(`${p.label}T12:00:00`).toLocaleDateString(lang === "es" ? "es-ES" : "fr-FR", { weekday: "short" }).replace(".", "")}</span>)
+      : [points[0], points[Math.floor(points.length / 2)], points[points.length - 1]].map(p => <span key={p.label}>{shortDate(p.label, lang)}</span>)}</figcaption>
+  </figure>;
 }
 export function TdeeSparkline({ points }: { points: { label: string; tdee: number }[] }) {
   if (points.length < 2) return null;
@@ -323,7 +331,7 @@ export function TdeeSparkline({ points }: { points: { label: string; tdee: numbe
   return <svg className="chart" viewBox="0 0 100 100" preserveAspectRatio="none" style={{ height: 60 }}><polyline points={pts} fill="none" stroke="var(--primary)" vectorEffect="non-scaling-stroke" strokeWidth="3" /></svg>;
 }
 
-export function WeightChart({ weights, targetWeightKg, targetDate, trendPerWeek }: { weights: WeightLog[]; targetWeightKg?: number; targetDate?: string; trendPerWeek?: number | null }) {
+export function WeightChart({ weights, targetWeightKg, targetDate, trendPerWeek, lang }: { lang: Lang; weights: WeightLog[]; targetWeightKg?: number; targetDate?: string; trendPerWeek?: number | null }) {
   const data = [...weights].sort((a,b)=>a.date.localeCompare(b.date)).slice(-30);
   if(data.length < 2) return <div className="chart row" style={{justifyContent:"center"}}>Ajoute au moins 2 pesées</div>;
   const DAY = 86400000;
@@ -342,17 +350,26 @@ export function WeightChart({ weights, targetWeightKg, targetDate, trendPerWeek 
   const allW = data.map(d => d.weightKg);
   if (projEnd) allW.push(projEnd.w);
   if (targetWeightKg && targetWeightKg > 0) allW.push(targetWeightKg);
-  const min = Math.min(...allW); const max = Math.max(...allW); const range = Math.max(1, max - min);
+  const low = Math.min(...allW); const max = Math.max(...allW); const range = Math.max(1, max - low);
+  const min = low - (range - (max - low)) / 2; // courbe centrée quand le poids bouge peu
   const x = (time: number) => ((time - t0) / spanT) * 100;
   const y = (w: number) => 100 - ((w - min) / range) * 90 - 5;
   const pts = data.map(d => `${x(t(d.date))},${y(d.weightKg)}`).join(" ");
   const projPts = projEnd ? `${x(lastT)},${y(last.weightKg)} ${x(projEnd.time)},${y(projEnd.w)}` : null;
   const targetY = (targetWeightKg && targetWeightKg > 0) ? y(targetWeightKg) : null;
   return (
-    <svg className="chart" viewBox="0 0 100 100" preserveAspectRatio="none">
+    <figure className="wchart">
+    <div className="wchart-plot">
+    <svg className="chart" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
       {targetY != null && <line x1="0" y1={targetY} x2="100" y2={targetY} stroke="currentColor" vectorEffect="non-scaling-stroke" strokeWidth="1.5" strokeDasharray="3 6" opacity="0.35" />}
       {projPts && <polyline points={projPts} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" strokeWidth="2" strokeDasharray="9 6" opacity="0.55" />}
-      <polyline points={pts} fill="none" stroke="currentColor" vectorEffect="non-scaling-stroke" strokeWidth="3" />
+      <polygon points={`${x(t0)},100 ${pts} ${x(lastT)},100`} fill="currentColor" opacity="0.12" />
+      <polyline points={pts} fill="none" strokeLinejoin="round" stroke="currentColor" vectorEffect="non-scaling-stroke" strokeWidth="3" />
     </svg>
+      <span className="wchart-max">{num(min + range, 1)} kg</span><span className="wchart-min">{num(min, 1)} kg</span>
+      <i className="wchart-dot" style={{ left: `${x(lastT)}%`, top: `${y(last.weightKg)}%` }} />
+    </div>
+    <figcaption><span>{shortDate(data[0].date, lang)}</span><span>{shortDate(tEnd + DAY / 2, lang)}</span></figcaption>
+    </figure>
   );
 }

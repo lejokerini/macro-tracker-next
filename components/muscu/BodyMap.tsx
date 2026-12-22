@@ -70,19 +70,19 @@ export default function BodyMap({ levels, label, legend = ["Très sollicité", "
 }
 
 const CSS = `
-.bm { --bm-skin: #ECEEF2; --bm-line: #C9CED8; --bm-0: #C3C8D2; --bm-1: #4A7FE0; --bm-2: #E0453A;
+.bm { --bm-skin: var(--ml-soft); --bm-line: var(--ml-line); --bm-0: #c2cdba; --bm-1: var(--ml-carb); --bm-2: var(--ml-prot);
   display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; align-items: end; max-width: 300px; margin: 0 auto; width: 100%; }
-html[data-theme="dark"] .bm { --bm-skin: #232A38; --bm-line: #3A4356; --bm-0: #4A5368; --bm-1: #6E9BF2; --bm-2: #F06A5F; }
+html[data-theme="dark"] .bm { --bm-0: #46533f; }
 .bm-fig { margin: 0; text-align: center; min-width: 0; }
 .bm-fig svg { width: 100%; height: auto; display: block; }
-.bm-fig figcaption { font-size: 12px; color: var(--muted, #667); margin-top: 2px; }
+.bm-fig figcaption { font-size: 13px; color: var(--muted, #667); margin-top: 2px; }
 .bm-seam { fill: var(--bm-skin); }
 .bm-skin { fill: var(--bm-skin); stroke: var(--bm-line); stroke-width: 1; stroke-linejoin: round; }
 .bm-m { stroke: var(--bm-skin); stroke-width: 1.2; stroke-linejoin: round; transition: fill .2s; }
 .bm-l0 { fill: var(--bm-0); background: var(--bm-0); }
 .bm-l1 { fill: var(--bm-1); background: var(--bm-1); }
 .bm-l2 { fill: var(--bm-2); background: var(--bm-2); }
-.bm-legend { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 12px; color: var(--muted, #667); }
+.bm-legend { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; font-size: 13px; color: var(--muted, #667); }
 .bm-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .bm-legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 `;

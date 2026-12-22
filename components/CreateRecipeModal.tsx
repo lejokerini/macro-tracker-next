@@ -1,6 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
+import MacroStrip from "@/components/MacroStrip";
 import { useMemo, useState } from "react";
 import type { DietType, Food, MealType, Recipe } from "@/lib/types";
 import { findFood, searchFoods } from "@/lib/food-engine";
@@ -92,14 +93,14 @@ export default function CreateRecipeModal({
         </div>
 
         <div className="grid" style={{ marginTop: 6 }}>
-          <div className="span-12"><label>{tr("cr.name")}</label><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tr("cr.namePlaceholder")} /></div>
-          <div className="span-4"><label>{tr("common.meal")}</label><select value={mealType} onChange={(e) => setMealType(e.target.value as MealType)}>{MEALS.map((m) => (<option key={m} value={m}>{tr("meal."+m)}</option>))}</select></div>
-          <div className="span-4"><label>{tr("cr.time")}</label><input type="text" inputMode="numeric" value={prepText ?? String(prepTime)} onFocus={(e) => { setPrepText(String(prepTime)); e.currentTarget.select(); }} onBlur={() => setPrepText(null)} onChange={(e) => { const t = e.target.value; setPrepText(t); if (t.trim() === "") return; const n = Number(t.replace(",", ".")); if (Number.isFinite(n)) setPrepTime(Math.max(1, Math.round(n))); }} /></div>
-          <div className="span-4"><label>{tr("cr.storage")}</label><input type="text" inputMode="numeric" value={storageText ?? String(storageDays)} onFocus={(e) => { setStorageText(String(storageDays)); e.currentTarget.select(); }} onBlur={() => setStorageText(null)} onChange={(e) => { const t = e.target.value; setStorageText(t); if (t.trim() === "") return; const n = Number(t.replace(",", ".")); if (Number.isFinite(n)) setStorageDays(Math.max(1, Math.round(n))); }} /></div>
+          <div className="span-12"><label htmlFor="cr-name">{tr("cr.name")}</label><input id="cr-name" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tr("cr.namePlaceholder")} /></div>
+          <div className="span-4"><label htmlFor="cr-meal">{tr("common.meal")}</label><select id="cr-meal" value={mealType} onChange={(e) => setMealType(e.target.value as MealType)}>{MEALS.map((m) => (<option key={m} value={m}>{tr("meal."+m)}</option>))}</select></div>
+          <div className="span-4"><label htmlFor="cr-time">{tr("cr.time")}</label><input id="cr-time" type="text" inputMode="numeric" value={prepText ?? String(prepTime)} onFocus={(e) => { setPrepText(String(prepTime)); e.currentTarget.select(); }} onBlur={() => setPrepText(null)} onChange={(e) => { const t = e.target.value; setPrepText(t); if (t.trim() === "") return; const n = Number(t.replace(",", ".")); if (Number.isFinite(n)) setPrepTime(Math.max(1, Math.round(n))); }} /></div>
+          <div className="span-4"><label htmlFor="cr-storage">{tr("cr.storage")}</label><input id="cr-storage" type="text" inputMode="numeric" value={storageText ?? String(storageDays)} onFocus={(e) => { setStorageText(String(storageDays)); e.currentTarget.select(); }} onBlur={() => setStorageText(null)} onChange={(e) => { const t = e.target.value; setStorageText(t); if (t.trim() === "") return; const n = Number(t.replace(",", ".")); if (Number.isFinite(n)) setStorageDays(Math.max(1, Math.round(n))); }} /></div>
         </div>
 
-        <label style={{ marginTop: 10 }}>{tr("cr.addIngredient")}</label>
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("cr.searchFood")} />
+        <label htmlFor="cr-search" style={{ marginTop: 10 }}>{tr("cr.addIngredient")}</label>
+        <input id="cr-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("cr.searchFood")} />
         {results.length > 0 && (
           <div className="product-results" style={{ marginTop: 8 }}>
             {results.map((f) => (
@@ -129,13 +130,7 @@ export default function CreateRecipeModal({
           </div>
         )}
 
-        <div className="macro-preview" style={{ marginTop: 12 }}>
-          <span>{Math.round(macros.kcal)} kcal</span>
-          <span>P {Math.round(macros.protein)}g</span>
-          <span>G {Math.round(macros.carbs)}g</span>
-          <span>L {Math.round(macros.fat)}g</span>
-          <span>{tr("common.fiber")} {Math.round(macros.fiber)}g</span>
-        </div>
+        <MacroStrip m={macros} tr={tr} digits={0} />
 
         <div className="snap-footer">
           <button className="btn secondary" onClick={close}>{tr("common.cancel")}</button>

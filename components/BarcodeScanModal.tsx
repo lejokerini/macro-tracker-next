@@ -9,6 +9,7 @@ import { fetchOpenFoodFactsByBarcode } from "@/lib/openfoodfacts";
 import { barcodeVariants, estimateServingGrams, isPieceInput } from "@/lib/food-engine";
 import { isValidFoodBarcode } from "@/lib/barcode";
 import { makeT } from "@/lib/i18n";
+import { dayLabel } from "@/lib/format";
 import CustomFoodForm from "@/components/CustomFoodForm";
 
 // Lecteur de codes-barres intégré au navigateur (Chrome Android, Safari récent) :
@@ -79,6 +80,7 @@ export default function BarcodeScanModal({
   onCreateFood?: (food: Food) => void;
 }) {
   const tr = makeT(lang === "es" ? "es" : "fr");
+  const dateText = dayLabel(date, lang === "es" ? "es" : "fr").toLowerCase();
   const [phase, setPhase] = useState<Phase>("scan");
   const [product, setProduct] = useState<Food | null>(null);
   const [qty, setQty] = useState(100);
@@ -324,9 +326,10 @@ export default function BarcodeScanModal({
             </div>
             <p className="snap-status barcode-hint">{tr("bc.aim")}</p>
             <div className="barcode-manual">
-              <label>{tr("bc.manualLabel")}</label>
+              <label htmlFor="bc-manual">{tr("bc.manualLabel")}</label>
               <div className="row">
                 <input
+                  id="bc-manual"
                   inputMode="numeric"
                   value={manualCode}
                   onChange={(e) => { setManualCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 14)); setManualError(""); }}
@@ -356,9 +359,10 @@ export default function BarcodeScanModal({
           <div className="barcode-message">
             <p className="snap-status snap-error">{errorMsg}</p>
             <div className="barcode-manual">
-              <label>{tr("bc.manualLabel2")}</label>
+              <label htmlFor="bc-manual-2">{tr("bc.manualLabel2")}</label>
               <div className="row">
                 <input
+                  id="bc-manual-2"
                   inputMode="numeric"
                   value={manualCode}
                   onChange={(e) => { setManualCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 14)); setManualError(""); }}
@@ -403,7 +407,7 @@ export default function BarcodeScanModal({
                   <div className="product-topline" style={{ marginBottom: 6 }}>
                     {product.nutriScore && <span className={`nutri-badge nutri-${product.nutriScore}`}>{product.nutriScore.toUpperCase()}</span>}
                     {product.novaGroup && <span className={`nova-badge nova-${product.novaGroup}`}>NOVA {product.novaGroup}</span>}
-                    <button type="button" className="info-link" onClick={() => setNnInfo(true)} aria-label="Comprendre le Nutri-Score et le groupe NOVA">ⓘ</button>
+                    <button type="button" className="info-link" onClick={() => setNnInfo(true)} aria-label="Comprendre le Nutri-Score et le groupe NOVA"><i className="info-i">i</i></button>
                   </div>
                 )}
                 <div className="product-macros">
@@ -429,11 +433,12 @@ export default function BarcodeScanModal({
               ))}
             </div>
             <div className="snap-item-row">
-              <label>{tr("bc.quantity")}</label>
+              <label htmlFor="bc-qty">{tr("bc.quantity")}</label>
               <button className="qty-btn" onClick={() => setQty((q) => Math.max(0, Math.round((q - step) * 10) / 10))}>
                 −
               </button>
               <input
+                id="bc-qty"
                 type="text"
                 inputMode="decimal"
                 value={qtyFocused ? qtyText : String(qty)}
@@ -450,8 +455,8 @@ export default function BarcodeScanModal({
 
             <div className="snap-footer">
               <div className="snap-meal">
-                <label>{tr("snap.mealOf")}{date}</label>
-                <select value={meal} onChange={(e) => setMeal(e.target.value as MealType)}>
+                <label htmlFor="bc-meal">{tr("snap.mealOf")}{dateText}</label>
+                <select id="bc-meal" value={meal} onChange={(e) => setMeal(e.target.value as MealType)}>
                   {MEALS.map((m) => (
                     <option key={m} value={m}>{tr("meal."+m)}</option>
                   ))}

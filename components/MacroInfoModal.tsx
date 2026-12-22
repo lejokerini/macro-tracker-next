@@ -95,7 +95,7 @@ export default function MacroInfoModal({ macro, onClose, lang = "fr" }: { macro:
           <h2><span className="legend-dot" style={{ background: c.color, marginRight: 8 }} />{c.title}</h2>
           <button className="snap-close" onClick={onClose} aria-label="Fermer"><X size={20} className="ic" aria-hidden="true" /></button>
         </div>
-        <p className="macro-info-kcal" style={{ color: c.color }}>{c.kcal}</p>
+        <p className="macro-info-kcal">{c.kcal}</p>
         <p className="macro-info-intro">{c.intro}</p>
         <div className="macro-info-types">
           {c.types.map((t) => (

@@ -85,7 +85,7 @@ export function scoreProgram(program: ProgramMeal[], recipes: Recipe[], targets:
   if(cost > weeklyBudget) score -= Math.min(25, (cost-weeklyBudget)/weeklyBudget*100);
   const variety = new Set(program.map(p=>p.recipeId)).size;
   if(variety < 6) score -= 10;
-  const notes = [`Coût estimé ${cost.toFixed(2)} € / budget ${weeklyBudget} €`, `Moyenne/jour : ${Math.round(avg.kcal)} kcal, P ${Math.round(avg.protein)}g`, `Variété : ${variety} recettes différentes`];
+  const notes = [`Coût estimé ${cost.toFixed(2).replace(".", ",")} € / budget ${weeklyBudget} €`, `Moyenne/jour : ${Math.round(avg.kcal)} kcal, ${Math.round(avg.protein)} g de protéines`, `Variété : ${variety} recettes différentes`];
   return { score: Math.max(0, Math.round(score)), cost, notes, avgProtein: Math.round(avg.protein), avgKcal: Math.round(avg.kcal) };
 }
 

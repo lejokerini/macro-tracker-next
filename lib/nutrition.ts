@@ -125,7 +125,11 @@ export function sumIngredients(items: RecipeIngredient[] | { foodId:string; qty:
 }
 export function roundedMacros(m: ReturnType<typeof sumIngredients>) { return { kcal: Math.round(m.kcal), protein: Math.round(m.protein), carbs: Math.round(m.carbs), fat: Math.round(m.fat), fiber: Math.round(m.fiber) }; }
 export function recipeMacros(recipe: Recipe) { return roundedMacros(sumIngredients(recipe.ingredients)); }
-export function logMacros(logs: MealLogItem[], date: string) { return roundedMacros(sumIngredients(logs.filter(l => l.date === date).map(l => ({ foodId: l.foodId, qty: l.qty })))); }
+// Les calories sont arrondies aliment par aliment, comme dans le journal, pour que le bilan affiche le même total.
+export function logMacros(logs: MealLogItem[], date: string) {
+  const items = logs.filter(l => l.date === date).map(l => ({ foodId: l.foodId, qty: l.qty }));
+  return { ...roundedMacros(sumIngredients(items)), kcal: items.reduce((s, it) => s + Math.round(sumIngredients([it]).kcal), 0) };
+}
 export function average7(weights: WeightLog[]) { const sorted=[...weights].sort((a,b)=>a.date.localeCompare(b.date)); const last=sorted.slice(-7); if(!last.length) return null; return +(last.reduce((s,w)=>s+w.weightKg,0)/last.length).toFixed(2); }
 // TDEE réel (calibré) : dépense estimée à partir des calories réellement loggées et de
 // l'évolution du poids sur la période. Bilan énergétique : 1 kg ≈ 7700 kcal.

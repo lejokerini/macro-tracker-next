@@ -6,6 +6,7 @@ import type { MealType } from "@/lib/types";
 import { toEditableItem, type EditableScanItem, type ScanItem } from "@/lib/calsnap";
 import { compressImage } from "@/lib/image";
 import { makeT } from "@/lib/i18n";
+import { dayLabel } from "@/lib/format";
 
 const MEALS: MealType[] = ["Petit-déjeuner", "Déjeuner", "Dîner", "Collation"];
 
@@ -68,6 +69,7 @@ export default function SnapModal({
   lang?: string;
 }) {
   const tr = makeT(lang === "es" ? "es" : "fr");
+  const dateText = dayLabel(date, lang === "es" ? "es" : "fr").toLowerCase();
   const [preview, setPreview] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -224,16 +226,15 @@ export default function SnapModal({
           <div className="snap-capture-zone">
             <p className="muted">{tr("snap.intro")}</p>
             <div className="snap-describe">
-              <label>{tr("snap.describeLabel")}</label>
-              <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder={tr("snap.describePlaceholder")} rows={2} />
+              <label htmlFor="snap-desc">{tr("snap.describeLabel")}</label>
+              <textarea id="snap-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={tr("snap.describePlaceholder")} rows={2} />
               <p className="form-help">{tr("snap.describeHelp")}</p>
-              {speechSupported && <button type="button" className={`btn secondary ${listening ? "mic-on" : ""}`} onClick={toggleDictation}><Mic size={20} className="ic" aria-hidden="true" />{listening ? tr("snap.listening") : tr("snap.dictate")}</button>}
+              <div className="snap-text-actions">{speechSupported && <button type="button" className={`btn secondary ${listening ? "mic-on" : ""}`} onClick={toggleDictation}><Mic size={20} className="ic" aria-hidden="true" />{listening ? tr("snap.listening") : tr("snap.dictate")}</button>}<button type="button" className="btn secondary" disabled={description.trim().length < 3} onClick={handleText}>{tr("snap.analyzeDesc")}</button></div>
             </div>
-            <div className="row" style={{ justifyContent: "center", flexWrap: "wrap" }}>
-              <button className="btn" onClick={() => cameraRef.current?.click()}><Camera size={20} className="ic" aria-hidden="true" />{tr("snap.takePhoto")}</button>
+            <div className="snap-choices">
+              <button className="btn" onClick={() => cameraRef.current?.click()}><Camera size={22} className="ic" aria-hidden="true" />{tr("snap.takePhoto")}</button>
               <button className="btn secondary" onClick={() => libraryRef.current?.click()}><ImageUp size={20} className="ic" aria-hidden="true" />{tr("snap.import")}</button>
               {onScanBarcode && <button className="btn secondary" onClick={() => { reset(); onScanBarcode(); }}><ScanBarcode size={20} className="ic" aria-hidden="true" />{tr("snap.barcode")}</button>}
-              <button className="btn secondary" disabled={description.trim().length < 3} onClick={handleText}>{tr("snap.analyzeDesc")}</button>
             </div>
           </div>
         )}
@@ -268,13 +269,13 @@ export default function SnapModal({
                 return (
                   <div className="snap-item" key={it.uid}>
                     <div className="snap-item-top">
-                      <input className="snap-name" value={it.name} onChange={(e) => updateItem(it.uid, { name: e.target.value })} />
+                      <input className="snap-name" aria-label={tr("cf.name")} value={it.name} onChange={(e) => updateItem(it.uid, { name: e.target.value })} />
                       <button className="snap-remove" onClick={() => removeItem(it.uid)} aria-label={tr("journal.remove")}><X size={20} className="ic" aria-hidden="true" /></button>
                     </div>
                     <div className="snap-item-row">
-                      <label>{tr("snap.portion")}</label>
+                      <label htmlFor={`snap-qty-${it.uid}`}>{tr("snap.portion")}</label>
                       <button className="qty-btn" onClick={() => updateItem(it.uid, { grams: Math.max(0, it.grams - 10) })}>−</button>
-                      <input type="text" inputMode="decimal" value={editUid === it.uid ? editText : String(it.grams)} onFocus={(e) => { setEditUid(it.uid); setEditText(String(it.grams)); e.currentTarget.select(); }} onBlur={() => setEditUid(null)} onChange={(e) => { const t = e.target.value; setEditText(t); if (t.trim() === "") return; const n = Number(t.replace(",", ".")); if (Number.isFinite(n)) updateItem(it.uid, { grams: Math.max(0, n) }); }} />
+                      <input id={`snap-qty-${it.uid}`} type="text" inputMode="decimal" value={editUid === it.uid ? editText : String(it.grams)} onFocus={(e) => { setEditUid(it.uid); setEditText(String(it.grams)); e.currentTarget.select(); }} onBlur={() => setEditUid(null)} onChange={(e) => { const t = e.target.value; setEditText(t); if (t.trim() === "") return; const n = Number(t.replace(",", ".")); if (Number.isFinite(n)) updateItem(it.uid, { grams: Math.max(0, n) }); }} />
                       <span className="unit-pill">g</span>
                       <button className="qty-btn" onClick={() => updateItem(it.uid, { grams: it.grams + 10 })}>+</button>
                     </div>
@@ -296,16 +297,16 @@ export default function SnapModal({
               <button className="btn secondary snap-correct-btn" onClick={() => setCorrecting(true)}>{tr("snap.correct")}</button>
             ) : (
               <div className="snap-describe">
-                <label>{tr("snap.whatsWrong")}</label>
-                <textarea value={hint} onChange={(e) => setHint(e.target.value)} placeholder={tr("snap.correctPlaceholder")} rows={2} />
+                <label htmlFor="snap-hint">{tr("snap.whatsWrong")}</label>
+                <textarea id="snap-hint" value={hint} onChange={(e) => setHint(e.target.value)} placeholder={tr("snap.correctPlaceholder")} rows={2} />
                 <button className="btn" disabled={hint.trim().length < 2 || loading} onClick={handleCorrect}>{tr("snap.reanalyze")}</button>
               </div>
             )}
 
             <div className="snap-footer">
               <div className="snap-meal">
-                <label>{tr("snap.mealOf")}{date}</label>
-                <select value={meal} onChange={(e) => setMeal(e.target.value as MealType)}>
+                <label htmlFor="snap-meal">{tr("snap.mealOf")}{dateText}</label>
+                <select id="snap-meal" value={meal} onChange={(e) => setMeal(e.target.value as MealType)}>
                   {MEALS.map((m) => (<option key={m} value={m}>{tr("meal."+m)}</option>))}
                 </select>
               </div>
