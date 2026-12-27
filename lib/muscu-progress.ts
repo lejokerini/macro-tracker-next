@@ -5,9 +5,11 @@
 //   la charge et on repart du bas ;
 // - deux séances de suite sous le minimum à la même charge → on redescend d'environ 10 % ;
 // - poids du corps sans lest : une rep de plus ; gainage : 5 secondes de plus ;
+// - programme par cycles : une semaine = un tour complet des séances, la semaine de récupération
+//   ne compte pas pour la progression ;
 // - matériel à charge fixe (gear) : on passe à la charge suivante qu'on possède, jamais entre deux.
 
-import { gearLoads, type Exercise, type Load, type Program, type Template, type TemplateItem } from "../data/exercises.ts";
+import { gearLoads, type CycleWeek, type Exercise, type Load, type Program, type Template, type TemplateItem } from "../data/exercises.ts";
 import { lastSets, prefillSets, workSets, type SetEntry, type Target, type Workout, type WorkoutItem } from "./workout.ts";
 
 export type { Target };
@@ -23,7 +25,7 @@ export function roundTo(kg: number, inc: number): number {
 function recentSessions(history: Workout[], exId: string, before: number, n: number): SetEntry[][] {
   const out: SetEntry[][] = [];
   for (const w of [...history].sort((a, b) => b.startedAt - a.startedAt)) {
-    if (w.startedAt >= before) continue;
+    if (w.startedAt >= before || w.light) continue;
     const sets = w.items.filter(i => i.exId === exId).flatMap(workSets);
     if (sets.length) out.push(sets);
     if (out.length >= n) break;
@@ -113,15 +115,24 @@ export function targetSets(t: Target, count: number): SetEntry[] {
 
 export type PlannedItem = WorkoutItem;
 
-/** Prépare une séance à partir d'un modèle, avec un objectif par exercice. */
-export function planWorkout(tpl: Template, history: Workout[], byId: (id: string) => Exercise | undefined, inc: (ex: Exercise) => number, now: number, id: string): Workout & { items: PlannedItem[] } {
+/** Nombre de séries d'une ligne pour la semaine du cycle. */
+export function cycleSets(i: Pick<TemplateItem, "sets" | "key">, week?: CycleWeek): number {
+  if (!week) return i.sets;
+  return week.light ? Math.max(1, Math.round(i.sets * 0.6)) : i.sets + (i.key ? week.keySets : 0);
+}
+
+/** Prépare une séance à partir d'un modèle, avec un objectif par exercice. cycle : semaine en cours du programme suivi. */
+export function planWorkout(tpl: Template, history: Workout[], byId: (id: string) => Exercise | undefined, inc: (ex: Exercise) => number, now: number, id: string, cycle?: CyclePosition | null): Workout & { items: PlannedItem[] } {
+  const week = cycle?.week;
   return {
     id, startedAt: now, name: tpl.name, templateId: tpl.id, ...(tpl.circuit ? { circuit: tpl.circuit } : {}),
+    ...(cycle ? { phase: cycleText(cycle) } : {}), ...(week?.light ? { light: true } : {}),
     items: tpl.items.map(i => {
-      const ex = byId(i.exId);
-      if (!ex) return { exId: i.exId, rest: i.rest, sets: prefillSets(history, i.exId, i.sets, i.reps) };
-      const target = suggestTarget(history, ex, i, inc(ex), now);
-      const sets = target.kind === "first" && !target.load ? prefillSets(history, i.exId, i.sets, i.reps) : targetSets(target, i.sets);
+      const ex = byId(i.exId), count = cycleSets(i, week);
+      if (!ex) return { exId: i.exId, rest: i.rest, sets: prefillSets(history, i.exId, count, i.reps) };
+      let target = suggestTarget(history, ex, i, inc(ex), now);
+      if (week?.light && !ex.fixed) target = { ...target, reps: ex.kind === "temps" ? Math.max(3, Math.round(i.reps * 0.7)) : i.reps, repsMax: undefined, kind: "same", text: "Semaine de récupération : reste loin de l'échec, la progression reprend la semaine prochaine." };
+      const sets = target.kind === "first" && !target.load ? prefillSets(history, i.exId, count, i.reps) : targetSets(target, count);
       return { exId: i.exId, rest: i.rest, sets, target, ...(i.gear ? { gear: i.gear } : {}), ...(i.note ? { note: i.note } : {}) };
     }),
   };
@@ -141,6 +152,38 @@ export function nextInProgram(p: Program, history: Workout[]): { templateId: str
   if (!last) return { templateId: p.templateIds[0], index: 0, lastAt: 0 };
   const i = (p.templateIds.indexOf(last.templateId!) + 1) % p.templateIds.length;
   return { templateId: p.templateIds[i], index: i, lastAt: last.startedAt };
+}
+
+export type CyclePosition = { index: number; total: number; week: CycleWeek };
+/** Coupure à partir de laquelle on reprend le cycle à la première semaine. */
+const CYCLE_BREAK = 21 * 86_400_000;
+
+/**
+ * Semaine du cycle pour la prochaine séance (ou pour templateId si on en choisit une autre).
+ * Une semaine = un tour des séances du programme : on compte les tours, pas les jours, pour que
+ * 4 ou 5 séances par semaine donnent le même cycle.
+ */
+export function cyclePosition(p: Program, history: Workout[], now: number, templateId?: string): CyclePosition | null {
+  if (!p.cycle?.length) return null;
+  const target = p.templateIds.indexOf(templateId ?? nextInProgram(p, history).templateId);
+  if (target < 0) return null;
+  let turn = 0, last = -1, at = 0;
+  const step = (i: number, t: number) => {
+    if (last >= 0 && t - at > CYCLE_BREAK) turn = 0;
+    else if (last >= 0 && i <= last) turn++;
+    last = i; at = t;
+  };
+  for (const w of [...history].sort((a, b) => a.startedAt - b.startedAt)) {
+    const i = w.templateId && w.startedAt < now ? p.templateIds.indexOf(w.templateId) : -1;
+    if (i >= 0) step(i, w.startedAt);
+  }
+  step(target, now);
+  const index = turn % p.cycle.length;
+  return { index, total: p.cycle.length, week: p.cycle[index] };
+}
+
+export function cycleText(c: CyclePosition): string {
+  return `Semaine ${c.index + 1} sur ${c.total}, ${c.week.name.toLowerCase()} : ${c.week.text}`;
 }
 
 /** Séances du programme faites sur les 7 derniers jours. */

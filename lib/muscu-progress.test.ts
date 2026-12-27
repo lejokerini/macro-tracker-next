@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BUILTIN_PROGRAMS, BUILTIN_TEMPLATES, EXERCISE_BY_ID, INCREMENT, KIT_GROUP } from "../data/exercises.ts";
-import { nextInProgram, planWorkout, plannedItem, programWeekCount, roundTo, suggestTarget } from "./muscu-progress.ts";
+import { cyclePosition, nextInProgram, planWorkout, plannedItem, programWeekCount, roundTo, suggestTarget } from "./muscu-progress.ts";
 import { mergeMuscu, readLocalMuscu, sameMuscu, writeLocalMuscu, EMPTY_MUSCU } from "./muscu-sync.ts";
 import type { Workout } from "./workout.ts";
 
@@ -77,7 +77,7 @@ test("matériel à charge fixe : on ne propose que des charges qui existent", ()
 
 test("programmes espalier : matériel respecté sur chaque charge proposée", () => {
   const programs = BUILTIN_PROGRAMS.filter(p => p.group === KIT_GROUP);
-  assert.equal(programs.length, 5);
+  assert.equal(programs.length, 6);
   for (const p of programs) for (const id of p.templateIds) {
     const tpl = BUILTIN_TEMPLATES.find(t => t.id === id)!;
     assert.ok(tpl?.warmup?.length && tpl.cooldown?.length, id);
@@ -93,6 +93,34 @@ test("programmes espalier : matériel respecté sur chaque charge proposée", ()
     }
     if (tpl.circuit) assert.equal(new Set(tpl.items.map(i => i.sets)).size, 1, "circuit : même nombre de tours partout");
   }
+});
+
+test("cycle de 4 semaines : un tour de séances = une semaine, la récupération ne casse pas la progression", () => {
+  const p = BUILTIN_PROGRAMS.find(x => x.id === "p-esp-national")!;
+  const tpl = (id: string) => BUILTIN_TEMPLATES.find(t => t.id === id)!;
+  const id = "esp-nat-tirage", item = tpl(id).items[0], start = 1_800_000_000_000;
+  const h: Workout[] = [], firsts: Workout[] = [];
+  for (let k = 0; k < 25; k++) {
+    const now = start + k * 1.4 * day, next = nextInProgram(p, h).templateId, c = cyclePosition(p, h, now)!;
+    assert.equal(c.index, Math.floor(k / 5) % 4, `séance ${k}`);
+    const w = planWorkout(tpl(next), h, ex, e => INCREMENT[e.equipment], now, "n" + k, c);
+    if (next === id) firsts.push(w);
+    h.push({ ...w, endedAt: now + 1, items: w.items.map(it => ({ ...it, sets: it.sets.map(s => ({ ...s, done: true })) })) });
+  }
+  assert.deepEqual(firsts.map(w => w.items[0].sets.length), [item.sets, item.sets + 1, item.sets + 1, Math.round(item.sets * 0.6), item.sets]);
+  assert.deepEqual(firsts.map(w => w.items[2].sets.length), [4, 4, 4, 2, 4], "les autres exercices gardent leurs séries");
+  assert.deepEqual(firsts.map(w => !!w.light), [false, false, false, true, false]);
+  assert.match(firsts[3].phase!, /^Semaine 4 sur 4, récupération/);
+  // Sans la semaine de récupération, l'objectif continue là où la semaine 3 s'était arrêtée.
+  assert.equal(firsts[3].items[0].target!.reps, item.reps);
+  assert.equal(firsts[4].items[0].target!.reps, firsts[2].items[0].target!.reps + 1);
+
+  const done = (tid: string, at: number): Workout => ({ id: tid + at, name: tid, templateId: tid, startedAt: at, endedAt: at + 1, items: [] });
+  const four = [0, 1, 2, 3].map(i => done(p.templateIds[i], start + i * day));
+  assert.equal(cyclePosition(p, four, start + 7 * day, id)!.index, 1, "5e séance sautée : la semaine suivante commence quand même");
+  assert.equal(cyclePosition(p, four, start + 40 * day, id)!.index, 0, "longue coupure : on repart à la première semaine");
+  assert.equal(cyclePosition(BUILTIN_PROGRAMS[0], four, start), null);
+  assert.equal(cyclePosition(p, four, start, "fb-a"), null, "séance hors programme");
 });
 
 test("mobilité et rounds de boxe : durée fixe", () => {

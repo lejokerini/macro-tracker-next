@@ -1,0 +1,48 @@
+/* Dessins des exercices (lib/figure.ts) et schémas de placement (lib/placement.ts). */
+.views { display: grid; gap: 8px; }
+.view, .plan { margin: 0; background: var(--ml-soft); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+.view svg { display: block; width: 100%; height: auto; max-height: 300px; }
+.view figcaption, .plan figcaption { background: var(--ml-surface); border: 1px solid var(--ml-line); border-top: 0; border-radius: 0 0 14px 14px; padding: 7px 9px; font-size: 13px; line-height: 1.35; flex: 1; }
+.no { font-weight: 700; margin-right: 5px; color: var(--ml-brand); }
+.plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.plan svg { display: block; width: 100%; height: 132px; padding: 6px; box-sizing: border-box; }
+.rows { margin: 0; display: grid; gap: 0; }
+.rows > div { padding: 9px 0; border-top: 1px solid var(--ml-line); }
+.rows > div:first-child { border-top: 0; padding-top: 0; }
+.rows dt { font-size: 13px; font-weight: 700; margin: 0 0 1px; }
+.rows dd { margin: 0; font-size: 15px; line-height: 1.45; }
+
+.brief { display: flex; gap: 12px; align-items: center; width: 100%; padding: 8px; margin: 0 0 8px; border: 1px solid var(--ml-line); border-radius: 14px; background: var(--ml-surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.brief:hover { border-color: var(--ml-line-strong); }
+.thumbs { flex: none; width: 124px; display: grid; gap: 3px; border-radius: 10px; overflow: hidden; background: var(--ml-soft); }
+.thumbs svg { display: block; width: 100%; height: auto; max-height: 104px; }
+.briefText { font-size: 14px; line-height: 1.4; min-width: 0; }
+.more { display: block; margin-top: 3px; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+.fg :global(.fg-o) { fill: #3c2a1e; stroke: #3c2a1e; stroke-width: 2.2; stroke-linejoin: round; }
+.fg :global(.fg-s) { fill: #d79a74; } .fg :global(.fg-s2) { fill: #b57a57; }
+.fg :global(.fg-t) { fill: #3f8f45; } .fg :global(.fg-t2) { fill: #2c6a32; }
+.fg :global(.fg-p) { fill: #24382a; } .fg :global(.fg-p2) { fill: #18271d; }
+.fg :global(.fg-k) { fill: #f3f6ee; } .fg :global(.fg-k2) { fill: #cdd6c5; }
+.fg :global(.fg-h) { fill: #2e1f17; } .fg :global(.fg-v) { fill: #22282c; }
+.fg :global(.fg-w) { fill: #d3dccb; } .fg :global(.fg-g) { fill: #d3dccb; } .fg :global(.fg-mat) { fill: #a994e6; } .fg :global(.fg-mat2) { fill: #d3c9f2; }
+.fg :global(.fg-u) { fill: #c79a63; } .fg :global(.fg-r) { fill: #a9763f; }
+.fg :global(.fg-kb) { fill: #3a4147; } .fg :global(.fg-ki) { fill: #7c868d; }
+.fg :global(.fg-kh) { fill: none; stroke: #3a4147; stroke-width: 3.4; stroke-linejoin: round; stroke-linecap: round; }
+.fg :global(.fg-kh2) { fill: none; stroke: #3a4147; stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; }
+.fg :global(.fg-n) { fill: #f6dccb; } .fg :global(.fg-l) { fill: none; stroke: #8f5f43; stroke-width: 1.4; stroke-linecap: round; }
+.fg :global(.fg-a) { fill: none; stroke: #d63a5e; stroke-width: 3.2; stroke-linecap: round; } .fg :global(.fg-ah) { fill: #d63a5e; }
+.fg :global(.fg-m) { fill: none; stroke: #1c639e; stroke-width: 1.8; }
+.fg :global(.fg-dash) { fill: none; stroke: #1c639e; stroke-width: 1.4; stroke-dasharray: 4 4; }
+.fg text { font-size: 13px; font-weight: 700; text-anchor: middle; fill: #1c639e; paint-order: stroke; stroke: var(--ml-soft); stroke-width: 3px; }
+
+:global(:root[data-theme="dark"]) .fg :global(.fg-w), :global(:root[data-theme="dark"]) .fg :global(.fg-g) { fill: #334035; }
+:global(:root[data-theme="dark"]) .fg :global(.fg-o) { fill: #0c110d; stroke: #0c110d; }
+:global(:root[data-theme="dark"]) .fg :global(.fg-p) { fill: #55705c; } :global(:root[data-theme="dark"]) .fg :global(.fg-p2) { fill: #3f5545; }
+:global(:root[data-theme="dark"]) .fg :global(.fg-h) { fill: #6b4c39; }
+:global(:root[data-theme="dark"]) .fg :global(.fg-kb) { fill: #8b959c; } :global(:root[data-theme="dark"]) .fg :global(.fg-ki) { fill: #c9d0d5; }
+:global(:root[data-theme="dark"]) .fg :global(.fg-kh), :global(:root[data-theme="dark"]) .fg :global(.fg-kh2) { stroke: #8b959c; }
+:global(:root[data-theme="dark"]) .fg :global(.fg-mat) { fill: #6c57ad; } :global(:root[data-theme="dark"]) .fg :global(.fg-mat2) { fill: #413766; }
+:global(:root[data-theme="dark"]) .fg :global(.fg-a) { stroke: #ff7d9a; } :global(:root[data-theme="dark"]) .fg :global(.fg-ah) { fill: #ff7d9a; }
+:global(:root[data-theme="dark"]) .fg :global(.fg-m), :global(:root[data-theme="dark"]) .fg :global(.fg-dash) { stroke: #86c2f5; }
+:global(:root[data-theme="dark"]) .fg text { fill: #a5d2fa; }

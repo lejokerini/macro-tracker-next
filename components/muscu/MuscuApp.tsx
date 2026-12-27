@@ -5,9 +5,10 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "@/app/muscu/muscu.module.css";
 import BodyMap, { type Level } from "@/components/muscu/BodyMap";
+import { ExerciseBrief, ExercisePlacement, ExerciseViews, hasFigure } from "@/components/muscu/ExerciseFigure";
 import { updateMuscu } from "@/lib/cloud-sync";
 import { createBrowserSupabaseClient } from "@/lib/supabase";
-import { nextInProgram, planWorkout, plannedItem, programWeekCount } from "@/lib/muscu-progress";
+import { cyclePosition, cycleText, nextInProgram, planWorkout, plannedItem, programWeekCount } from "@/lib/muscu-progress";
 import { EMPTY_MUSCU, hasMuscu, mergeMuscu, readLocalMuscu, sameMuscu, writeLocalMuscu, type MuscuData } from "@/lib/muscu-sync";
 import {
   BUILTIN_PROGRAMS, BUILTIN_TEMPLATES, EQUIPMENTS, EXERCISES, INCREMENT, KIT_GROUP, KIT_NOTE, MUSCLE_ORDER, MUSCLE_ROLE, MUSCLES,
@@ -167,6 +168,7 @@ export default function MuscuApp() {
 
   const go = (v: View) => { setViewState(v); window.history.replaceState(null, "", "#" + v); window.scrollTo(0, 0); };
   const setData = (d: MuscuData) => { setDataState(d); writeLocalMuscu(localStorage, d); dirty.current = true; };
+  const openExercise = useCallback((id: string) => setDialog({ kind: "exercise", id }), []);
   const setHistory = (h: Workout[]) => setData({ ...data, history: h });
   const setMine = (t: Template[]) => setData({ ...data, templates: t });
   const setCustom = (c: Exercise[]) => setData({ ...data, custom: c });
@@ -214,7 +216,8 @@ export default function MuscuApp() {
 
   function start(tpl: Template | null) {
     if (active && !confirm("Une séance est déjà en cours. La remplacer ?")) return;
-    setActive(tpl && tpl.items.length ? planWorkout(tpl, history, byId, inc, Date.now(), uid()) : startWorkout(tpl, history, Date.now(), uid()));
+    const at = Date.now(), cycle = tpl && program ? cyclePosition(program, history, at, tpl.id) : null;
+    setActive(tpl && tpl.items.length ? planWorkout(tpl, history, byId, inc, at, uid(), cycle) : startWorkout(tpl, history, at, uid()));
     setRest(null);
     go("seance");
   }
@@ -270,12 +273,12 @@ export default function MuscuApp() {
         {view === "seance" && (active
           ? <Live w={active} tpl={mine.find(t => t.id === active.templateId) ?? TPL_BY_ID.get(active.templateId ?? "")} now={now} history={history} byId={byId} setW={setActive}
               onCheck={(i, k) => { unlockAudio(); check(i, k); }} onTimer={(i, k) => { unlockAudio(); startWork(i, k); }}
-              onPick={replace => setDialog({ kind: "picker", replace })} onOpen={id => setDialog({ kind: "exercise", id })}
+              onPick={replace => setDialog({ kind: "picker", replace })} onOpen={openExercise}
               onFinish={finish} onCancel={() => { if (confirm("Abandonner cette séance ? Les séries ne seront pas enregistrées.")) { setActive(null); setRest(null); } }} />
           : <StartScreen history={history} mine={mine} byId={byId} onStart={start} onPick={() => setDialog({ kind: "picker" })}
               onDelete={id => { if (confirm("Supprimer ce modèle ?")) remove("templates", id); }}
               program={program} onProgram={setProgram} cloud={cloud} signedIn={!!userId} />)}
-        {view === "exercices" && <Library list={allExercises} history={history} onOpen={id => setDialog({ kind: "exercise", id })} onCreate={() => setDialog({ kind: "create", name: "" })} />}
+        {view === "exercices" && <Library list={allExercises} history={history} onOpen={openExercise} onCreate={() => setDialog({ kind: "create", name: "" })} />}
         {view === "historique" && <History history={history} byId={byId} now={now} onOpen={id => setDialog({ kind: "workout", id })} onBackup={() => setDialog({ kind: "backup" })} />}
       </main>
 
@@ -324,6 +327,7 @@ function StartScreen({ history, mine, byId, onStart, onPick, onDelete, program, 
   const last = [...history].sort((a, b) => b.startedAt - a.startedAt)[0];
   const next = program ? nextInProgram(program, history) : null;
   const nextTpl = next ? TPL_BY_ID.get(next.templateId) : undefined;
+  const cycle = program ? cyclePosition(program, history, Date.now()) : null;
   // Les séances du même matériel que le programme suivi passent en premier.
   const groups = [...new Set([...(program ? [program.group] : []), ...BUILTIN_TEMPLATES.map(t => t.group)])];
   const programBtn = (p: Program) => (
@@ -360,6 +364,7 @@ function StartScreen({ history, mine, byId, onStart, onPick, onDelete, program, 
           <div className={styles.cat}><span>Mon programme · {program.perWeek}</span><span>{programWeekCount(program, history, Date.now())} séance{programWeekCount(program, history, Date.now()) > 1 ? "s" : ""} ces 7 derniers jours</span></div>
           <h3>{program.name}</h3>
           <p style={{ margin: 0 }}>Prochaine séance : <strong>{nextTpl.name}</strong>{next?.lastAt ? <span className={styles.muted}> · précédente {dateFr(next.lastAt, { weekday: "long", day: "numeric", month: "short" })}</span> : null}</p>
+          {cycle && <p className={styles.tip} style={{ margin: 0 }}>{cycleText(cycle)}</p>}
           <div className={styles.meta}>{program.templateIds.map((id, i) => <span key={id} className={cx(styles.pill, i === next?.index && styles.acc)}>{TPL_BY_ID.get(id)?.name}</span>)}</div>
           <div className={styles.acts}>
             <button type="button" className={cx(styles.btn, styles.primary)} onClick={() => onStart(nextTpl)}>Commencer {nextTpl.name}</button>
@@ -418,13 +423,14 @@ function Live({ w, tpl, now, history, byId, setW, onCheck, onTimer, onPick, onOp
         <button type="button" className={cx(styles.btn, styles.small, styles.danger)} onClick={onCancel}>Abandonner</button>
       </div>
       {tpl?.warmup && <details className={styles.steps} open={s.sets === 0}><summary>Échauffement</summary><ul className={styles.cues}>{tpl.warmup.map((l, k) => <li key={k}>{l}</li>)}</ul></details>}
+      {w.phase && <p className={styles.tip} style={{ margin: 0 }}>{w.phase}</p>}
       {!!w.circuit && <p className={styles.tip} style={{ margin: 0 }}>Circuit : fais une série de chaque exercice, puis {formatDuration(w.circuit)} de repos à la fin du tour. L'appli te mène à l'exercice suivant.</p>}
       {w.items.length === 0 && <div className={styles.empty}>Séance vide. Ajoute ton premier exercice.</div>}
       {w.items.map((it, i) => {
         const ex = byId(it.exId);
         if (!ex) return null;
         return <ExerciseBlock key={i + it.exId} id={`ex-${i}`} it={it} ex={ex} prev={lastSets(history, it.exId, w.startedAt)} first={i === 0} lastOne={i === w.items.length - 1}
-          set={next => setItem(i, next)} onCheck={k => onCheck(i, k)} onTimer={k => onTimer(i, k)} onOpen={() => onOpen(it.exId)} onReplace={() => onPick(i)} onMove={d => move(i, d)} />;
+          set={next => setItem(i, next)} onCheck={k => onCheck(i, k)} onTimer={k => onTimer(i, k)} onOpen={onOpen} onReplace={() => onPick(i)} onMove={d => move(i, d)} />;
       })}
       <button type="button" className={styles.addEx} onClick={() => onPick()}>+ Ajouter un exercice</button>
       {tpl?.cooldown && <details className={styles.steps}><summary>Retour au calme</summary><ul className={styles.cues}>{tpl.cooldown.map((l, k) => <li key={k}>{l}</li>)}</ul></details>}
@@ -434,7 +440,7 @@ function Live({ w, tpl, now, history, byId, setW, onCheck, onTimer, onPick, onOp
 
 function ExerciseBlock({ id, it, ex, prev, first, lastOne, set, onCheck, onTimer, onOpen, onReplace, onMove }: {
   id: string; it: WorkoutItem; ex: Exercise; prev: SetEntry[]; first: boolean; lastOne: boolean; set: (it: WorkoutItem | null) => void;
-  onCheck: (k: number) => void; onTimer: (k: number) => void; onOpen: () => void; onReplace: () => void; onMove: (d: number) => void;
+  onCheck: (k: number) => void; onTimer: (k: number) => void; onOpen: (id: string) => void; onReplace: () => void; onMove: (d: number) => void;
 }) {
   const [menu, setMenu] = useState(false);
   const timed = ex.kind === "temps";
@@ -457,10 +463,11 @@ function ExerciseBlock({ id, it, ex, prev, first, lastOne, set, onCheck, onTimer
   return (
     <section className={styles.ex} id={id}>
       <div className={styles.exHead}>
-        <h3><button type="button" className={styles.exTitle} onClick={onOpen}>{ex.name}</button></h3>
+        <h3><button type="button" className={styles.exTitle} onClick={() => onOpen(ex.id)}>{ex.name}</button></h3>
         <button type="button" className={styles.icon} onClick={() => setMenu(m => !m)} aria-expanded={menu} aria-label="Options de l'exercice">⋯</button>
       </div>
       <p className={styles.prev}>{prev.length ? `Dernière fois : ${describeSets(prev, ex.kind)}` : "Première fois sur cet exercice"}{best > 0 && ` · 1RM estimé ${formatKg(best)} kg`}</p>
+      {doneCount < it.sets.length && <ExerciseBrief id={ex.id} name={ex.name} onOpen={onOpen} />}
       {it.note && <p className={styles.note}>{it.note}</p>}
       {it.target && (it.target.kind !== "first" || it.target.load) && <p className={cx(styles.goal, it.target.kind === "up" && styles.goalUp, it.target.kind === "deload" && styles.goalDown)}>
         <strong>{it.target.kind === "up" ? "↑ " : it.target.kind === "deload" ? "↓ " : ""}Objectif : {it.target.kg > 0 && !it.target.load ? `${formatKg(it.target.kg)} kg × ` : ""}{repsRange(it.target)}{timed ? " s" : " reps"}{ex.side ? " par côté" : ""}{it.target.load ? `, ${it.target.load}` : ""}</strong> · {it.target.text}
@@ -707,10 +714,13 @@ function ExerciseDialog({ ex, history, close, onAdd, isCustom, onDelete }: { ex?
         {ex.primary.map(m => <span key={m} className={cx(styles.pill, styles.acc)}>{MUSCLES[m]}</span>)}
         {ex.secondary.map(m => <span key={m} className={styles.pill}>{MUSCLES[m]}</span>)}
       </div>
+      <ExerciseViews id={ex.id} name={ex.name} />
+      <ExercisePlacement id={ex.id} heading={styles.section} list={styles.cues} />
+      <h3 className={styles.section} style={{ margin: "4px 0 0" }}>{hasFigure(ex.id) ? "À retenir" : "Consignes"}</h3>
+      <ul className={styles.cues}>{ex.cues.map((c, i) => <li key={i}>{c}</li>)}</ul>
+      <h3 className={styles.section} style={{ margin: "4px 0 0" }}>Muscles travaillés</h3>
       <BodyMap levels={exerciseLevels(ex)} label={`Muscles travaillés : ${muscleList(ex.primary)}`} />
       <MuscleExplain ex={ex} />
-      <h3 className={styles.section} style={{ margin: "4px 0 0" }}>Consignes</h3>
-      <ul className={styles.cues}>{ex.cues.map((c, i) => <li key={i}>{c}</li>)}</ul>
       {b.sessions > 0 ? (
         <>
           <div className={styles.summary}>

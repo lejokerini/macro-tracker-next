@@ -254,16 +254,18 @@ L'ancienne page Prep Semaine fait maintenant partie de Macrolens, à l'adresse `
 
 Onglet « Muscu » : noter ses séances de musculation, écrit pour Macrolens (aucun code ni image repris d'une autre appli).
 
-- 109 exercices avec muscles principaux et secondaires, matériel et 2 ou 3 consignes clés, plus les exercices qu'on crée soi-même (`data/exercises.ts`). 8 modèles de séance de départ (full body, haut/bas, push/pull/jambes, maison), plus 13 séances « Kettlebell, gilet et espalier ».
+- 119 exercices avec muscles principaux et secondaires, matériel et 2 ou 3 consignes clés, plus les exercices qu'on crée soi-même (`data/exercises.ts`). 8 modèles de séance de départ (full body, haut/bas, push/pull/jambes, maison), plus 18 séances « Kettlebell, gilet et espalier ».
 - Séance en cours : séries avec charge et répétitions (ou durée pour le gainage, lest pour les exercices au poids du corps), séries d'échauffement, charges de la dernière fois reprises automatiquement, minuteur de repos qui sonne et vibre, écran maintenu allumé.
 - Historique : séances, records (1RM estimé avec la formule d'Epley, charge max, reps), séries par semaine et par muscle, sauvegarde JSON à télécharger ou importer.
 - Logique : `lib/workout.ts`, testée dans `lib/workout.test.ts`. Les données restent sur le téléphone (clés `muscu-*`).
 - Progression automatique (`lib/muscu-progress.ts`) : reps fixes, on ajoute le plus petit saut de charge quand toutes les séries sont réussies ; fourchette (ex. 8 à 12), on gagne des reps puis de la charge ; deux échecs de suite à la même charge, on redescend d'environ 10 %. L'objectif du jour s'affiche sur chaque exercice.
 - Programmes (full body A/B, haut/bas, push pull jambes, maison) : l'appli propose la séance suivante.
-- Programmes « Kettlebell, gilet et espalier » (kettlebell 8 kg, gilet 5 kg, espalier, tapis), un par objectif : calisthénie et boxe, prendre du muscle, sécher et cardio, force, mobilité. Chaque séance a son échauffement, une consigne par exercice et son retour au calme.
+- Programmes « Kettlebell, gilet et espalier » (kettlebell 8 kg, gilet 5 kg, espalier, tapis), un par objectif : calisthénie et boxe (deux niveaux, dont niveau national), prendre du muscle, sécher et cardio, force, mobilité. Chaque séance a son échauffement, une consigne par exercice et son retour au calme.
 - Matériel à charge fixe : `GEAR` dans `data/exercises.ts` liste les charges possibles, et la progression passe de l'une à la suivante (sans charge, gilet 5 kg, kettlebell 8 kg, les deux 13 kg) au lieu d'ajouter des kilos. Arrivé au maximum, elle ajoute des reps.
 - Chrono des séries en secondes (gainage, étirements, rounds de boxe) : 5 s pour se placer, les deux côtés à la suite si besoin, puis le repos et la série suivante partent tout seuls, avec un bip à chaque étape.
 - Circuit (`circuit` sur un modèle) : après chaque série, l'appli mène à l'exercice suivant, avec le repos long en fin de tour.
+- Cycle de 4 semaines (`Program.cycle`) pour le programme niveau national : base, volume, pic, récupération. Une semaine correspond à un tour des séances, et la semaine de récupération ne compte pas dans la progression des charges.
+- Images des exercices à l'espalier et à la kettlebell : un mannequin dessiné en SVG à partir de poses (`lib/figure.ts`, `data/figures.ts`), sans image extérieure. Schémas des mains et des pieds (`lib/placement.ts`) et consignes de placement (`data/exercise-details.ts`) : prise, écartement, pieds, amplitude, tempo, erreurs. Pour ajouter un exercice à une séance de cette rubrique, il faut sa figure et son placement : `lib/figure.test.ts` le vérifie.
 - Schéma du corps face et dos dessiné en SVG (`components/muscu/BodyMap.tsx`) : muscles principaux en rouge, secondaires en bleu, le reste en gris, avec le rôle de chaque muscle. Le même schéma montre les muscles travaillés dans la semaine.
 - Sauvegarde en ligne : connecté à Macrolens, les séances vont dans le champ `muscu` de `app_states` et se fusionnent entre appareils (`lib/muscu-sync.ts` : union par id, suppressions gardées).
 
