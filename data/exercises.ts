@@ -180,6 +180,7 @@ export const EXERCISES: Exercise[] = [
   x1("pompes-archer", "Pompes archer", ["pecs"], ["triceps", "epaules", "abdos"], "pdc", true, ["Mains très écartées. Descends sur un bras, l'autre reste presque tendu.", "Garde les hanches de face, corps droit.", "Plus facile : genoux au tapis. Plus dur : l'autre main ne touche le sol que du bout des doigts."], "pdc"),
   x1("drapeau-espalier", "Drapeau groupé à l'espalier", ["abdos", "dos"], ["epaules", "avantbras"], "espalier", true, ["De profil, une main haute qui tire, une main basse bras tendu qui pousse.", "Décolle les pieds, genoux contre la poitrine, et tiens sans tourner les épaules.", "Plus facile : un pied en appui sur un barreau. Plus dur : tends une jambe, puis les deux."], "temps"),
   x("equilibre-espalier", "Équilibre sur les mains à l'espalier", ["epaules"], ["triceps", "trapezes", "abdos"], "espalier", true, ["Ventre vers l'espalier, monte les pieds barreau par barreau et rapproche les mains du mur.", "Pousse le sol, côtes rentrées, fessiers serrés. Redescends par les barreaux avant d'être épuisé.", "Plus facile : reste à mi-hauteur, corps en équerre. Plus dur : décolle un pied, puis les deux."], "temps"),
+  x("equerre-espalier", "Équerre suspendue à l'espalier", ["abdos"], ["quadriceps", "avantbras"], "espalier", false, ["Suspendu au barreau du haut, dos contre l'espalier, jambes tendues à l'horizontale.", "Épaules basses, pointes de pieds tendues.", "Plus facile : genoux pliés, ou une jambe à la fois."], "temps"),
   x("hollow", "Gainage creux (hollow body)", ["abdos"], ["quadriceps"], "pdc", false, ["Sur le dos, bas du dos collé au tapis, épaules et jambes décollées.", "Plus facile : genoux pliés. Plus dur : bras tendus derrière la tête, jambes plus basses."], "temps"),
 
   // Boxe : puissance et rounds
@@ -290,6 +291,22 @@ const KIT_TEMPLATES: Template[] = ([
       g("frappes-rapides", 6, 30, 30, "À fond, mains hautes."),
     ],
     cooldown: ["Marche et respire par le nez, 2 min", "Posture de l'enfant, bras loin devant, 1 min", "Allongé, jambes en appui sur l'espalier, respiration lente, 2 min"],
+  },
+  {
+    id: "esp-cali-technique", name: "Cali technique", note: "5e séance, légère : équilibre, drapeau, équerre et souplesse, environ 35 min. Jamais à l'échec, tu dois finir plus frais qu'au début.",
+    warmup: ["Poignets : cercles, puis appui paumes au sol, 1 min", "Chat-vache sur le tapis, 10 fois", "10 pompes d'omoplates : en planche, bras tendus, serre puis écarte les omoplates"],
+    items: [
+      g("equilibre-espalier", 4, 20, 60, "Décolle un pied, puis l'autre, quand c'est stable."),
+      g("drapeau-espalier", 3, 10, 60, "Qualité avant durée, épaules verrouillées."),
+      g("equerre-espalier", 3, 15, 60, "Jambes tendues, épaules basses."),
+      g("suspension-espalier", 2, 30, 30, "Épaules relâchées."),
+      g("squat-profond-espalier", 2, 45, 15, "Talons au sol."),
+      g("etirement-hanche", 2, 45, 15, "Fesse serrée, sans cambrer."),
+      g("etirement-ischios-espalier", 2, 45, 15, "Dos plat."),
+      g("etirement-dos-espalier", 2, 45, 15, "Laisse descendre la poitrine."),
+      g("etirement-pecs-espalier", 2, 30, 15, "Épaule basse."),
+    ],
+    cooldown: ["Allongé, jambes en appui sur l'espalier, respiration lente, 2 min"],
   },
 
   // Prendre du muscle : séries longues proches de l'échec, chaque muscle deux à trois fois par semaine.
@@ -425,7 +442,7 @@ export const BUILTIN_PROGRAMS: Program[] = [
   { id: "p-hb", name: "Haut / Bas", perWeek: "4 séances par semaine", note: "Par exemple lundi, mardi, jeudi, vendredi.", templateIds: ["haut", "bas"] },
   { id: "p-ppl", name: "Push Pull Jambes", perWeek: "3 à 6 séances par semaine", note: "Une fois ou deux le cycle par semaine.", templateIds: ["push", "pull", "legs"] },
   { id: "p-maison", name: "À la maison", perWeek: "3 séances par semaine", templateIds: ["maison"] },
-  { id: "p-esp-cali-boxe", group: KIT_GROUP, name: "Calisthénie et boxe", perWeek: "4 séances par semaine", note: "Un physique sec, fort et explosif : force au poids du corps, puissance et rounds. Par exemple lundi, mardi, jeudi, samedi. Si tu boxes déjà en club, tes entraînements remplacent les séances Boxe. Côté nutrition, choisis « Prépa physique sports de combat » dans ton profil.", templateIds: ["esp-cali-tirage", "esp-boxe-puissance", "esp-cali-poussee", "esp-boxe-rounds"] },
+  { id: "p-esp-cali-boxe", group: KIT_GROUP, name: "Calisthénie et boxe", perWeek: "4 à 5 séances par semaine", note: "Un physique sec, fort et explosif : force au poids du corps, puissance et rounds. Par exemple lundi, mardi, jeudi, vendredi, et samedi pour la 5e, plus légère. À 4 séances, l'appli reprend là où tu t'es arrêté. Si tu boxes déjà en club, tes entraînements remplacent les séances Boxe. Côté nutrition, choisis « Prépa physique sports de combat » dans ton profil.", templateIds: ["esp-cali-tirage", "esp-boxe-puissance", "esp-cali-poussee", "esp-boxe-rounds", "esp-cali-technique"] },
   { id: "p-esp-muscle", group: KIT_GROUP, name: "Prendre du muscle", perWeek: "3 séances par semaine", note: "Un jour sur deux, environ 55 min. À associer à une prise de masse côté nutrition.", templateIds: ["esp-muscle-a", "esp-muscle-b", "esp-muscle-c"] },
   { id: "p-esp-seche", group: KIT_GROUP, name: "Sécher et gagner en cardio", perWeek: "3 à 4 séances par semaine", note: "Circuits de 40 min en alternant A et B. Le déficit de calories fait la perte de gras, les circuits aident à garder le muscle.", templateIds: ["esp-seche-a", "esp-seche-b"] },
   { id: "p-esp-force", group: KIT_GROUP, name: "Gagner en force", perWeek: "3 séances par semaine", note: "Tractions, squat à une jambe, pompes archer. Un jour sur deux, en alternant A et B, 50 à 55 min.", templateIds: ["esp-force-a", "esp-force-b"] },
