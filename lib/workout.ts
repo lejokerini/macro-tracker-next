@@ -7,7 +7,7 @@ export type SetEntry = { reps: number; kg: number; done: boolean; warm?: boolean
 /** Objectif proposé par la progression automatique (lib/muscu-progress.ts). */
 export type Target = { kg: number; reps: number; repsMax?: number; kind: "first" | "up" | "reps" | "same" | "deload"; text: string; /** Nom de la charge quand le matériel est à charge fixe. */ load?: string };
 export type WorkoutItem = { exId: string; sets: SetEntry[]; rest: number; note?: string; gear?: GearId; target?: Target };
-export type Workout = { id: string; name: string; templateId?: string; startedAt: number; endedAt?: number; /** Circuit : repos en fin de tour, en secondes. */ circuit?: number; items: WorkoutItem[] };
+export type Workout = { id: string; name: string; templateId?: string; startedAt: number; endedAt?: number; /** Circuit : repos en fin de tour, en secondes. */ circuit?: number; /** Semaine du cycle, telle qu'affichée pendant la séance. */ phase?: string; /** Séance de récupération : ne compte pas pour la progression des charges. */ light?: boolean; items: WorkoutItem[] };
 export type ExLookup = (id: string) => Exercise | undefined;
 
 const DAY = 86_400_000;
