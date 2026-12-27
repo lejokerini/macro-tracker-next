@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BUILTIN_PROGRAMS, BUILTIN_TEMPLATES, EXERCISE_BY_ID, INCREMENT } from "../data/exercises.ts";
+import { BUILTIN_PROGRAMS, BUILTIN_TEMPLATES, EXERCISE_BY_ID, INCREMENT, KIT_GROUP } from "../data/exercises.ts";
 import { nextInProgram, planWorkout, plannedItem, programWeekCount, roundTo, suggestTarget } from "./muscu-progress.ts";
 import { mergeMuscu, readLocalMuscu, sameMuscu, writeLocalMuscu, EMPTY_MUSCU } from "./muscu-sync.ts";
 import type { Workout } from "./workout.ts";
@@ -53,6 +53,53 @@ test("poids du corps, gainage et première fois", () => {
   const plank = suggestTarget([W(2, "planche", [[0, 40], [0, 40], [0, 40]])], ex("planche"), { reps: 40, sets: 3 }, 0, NOW);
   assert.deepEqual([plank.kind, plank.reps], ["up", 45]);
   assert.equal(suggestTarget([], ex("squat"), { reps: 5, sets: 3 }, 2.5, NOW).kind, "first");
+});
+
+test("matériel à charge fixe : on ne propose que des charges qui existent", () => {
+  const item = { reps: 8, repsMax: 12, sets: 3, gear: "kb8-gilet5", start: 8 } as const;
+  const go = (h: Workout[], it: Parameters<typeof suggestTarget>[2] = item, id = "bulgare-espalier") => suggestTarget(h, ex(id), it, 2.5, NOW);
+  const sets = (kg: number, ...reps: number[]) => reps.map(r => [kg, r] as [number, number]);
+  const first = go([]);
+  assert.deepEqual([first.kind, first.kg, first.reps, first.load], ["first", 8, 8, "kettlebell (8 kg)"]);
+  const up = go([W(2, "bulgare-espalier", sets(8, 12, 12, 12))]);
+  assert.deepEqual([up.kind, up.kg, up.reps, up.repsMax], ["up", 13, 8, 12]);
+  const more = go([W(2, "bulgare-espalier", sets(8, 11, 10, 9))]);
+  assert.deepEqual([more.kind, more.kg, more.reps], ["reps", 8, 10]);
+  const max = go([W(2, "bulgare-espalier", sets(13, 12, 12, 12))]);
+  assert.deepEqual([max.kind, max.kg, max.reps, max.repsMax], ["reps", 13, 13, undefined], "charge max : on continue en reps");
+  const down = go([W(5, "bulgare-espalier", sets(13, 8, 7, 6)), W(2, "bulgare-espalier", sets(13, 7, 7, 6))]);
+  assert.deepEqual([down.kind, down.kg], ["deload", 8]);
+  const other = go([W(2, "bulgare-espalier", sets(24, 12, 12, 12))]);
+  assert.deepEqual([other.kind, other.kg], ["same", 13], "charge faite en salle ramenée au matériel dispo");
+  const pushups = go([W(2, "pompes", sets(0, 20, 20, 20, 20))], { reps: 8, repsMax: 20, sets: 4, gear: "gilet5" }, "pompes");
+  assert.deepEqual([pushups.kind, pushups.kg], ["up", 5]);
+});
+
+test("programmes espalier : matériel respecté sur chaque charge proposée", () => {
+  const programs = BUILTIN_PROGRAMS.filter(p => p.group === KIT_GROUP);
+  assert.equal(programs.length, 5);
+  for (const p of programs) for (const id of p.templateIds) {
+    const tpl = BUILTIN_TEMPLATES.find(t => t.id === id)!;
+    assert.ok(tpl?.warmup?.length && tpl.cooldown?.length, id);
+    // Douze séances toutes réussies d'affilée : la charge ne quitte jamais 0, 5, 8 ou 13 kg.
+    const h: Workout[] = [];
+    for (let k = 0; k < 12; k++) {
+      const w = planWorkout(tpl, h, ex, e => INCREMENT[e.equipment], (k + 1) * day, "p" + k);
+      for (const it of w.items) {
+        assert.ok(["kettlebell", "espalier", "pdc"].includes(ex(it.exId).equipment), it.exId);
+        for (const s of it.sets) assert.ok([0, 5, 8, 13].includes(s.kg), `${id} ${it.exId} ${s.kg}`);
+      }
+      h.push({ ...w, endedAt: w.startedAt + 1, items: w.items.map(it => ({ ...it, sets: it.sets.map(s => ({ ...s, reps: it.target?.repsMax ?? s.reps, done: true })) })) });
+    }
+    if (tpl.circuit) assert.equal(new Set(tpl.items.map(i => i.sets)).size, 1, "circuit : même nombre de tours partout");
+  }
+});
+
+test("mobilité et rounds de boxe : durée fixe", () => {
+  const round = suggestTarget([W(2, "shadow-boxing", [[0, 180], [0, 180]])], ex("shadow-boxing"), { reps: 180, sets: 2 }, 0, NOW);
+  assert.equal(round.reps, 180);
+  const s = suggestTarget([W(2, "etirement-hanche", [[0, 45], [0, 45]])], ex("etirement-hanche"), { reps: 45, sets: 2 }, 0, NOW);
+  assert.deepEqual([s.kind, s.reps], ["same", 45]);
 });
 
 test("séance préparée depuis un modèle", () => {

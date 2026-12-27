@@ -1,13 +1,13 @@
 // Logique pure du module Musculation : séances, séries, volume, records et historique.
 // Rien ici ne touche au navigateur, tout est testé dans workout.test.ts.
 
-import type { Exercise, LoadKind, Muscle, Template } from "../data/exercises";
+import type { Exercise, GearId, LoadKind, Muscle, Template } from "../data/exercises";
 
 export type SetEntry = { reps: number; kg: number; done: boolean; warm?: boolean };
 /** Objectif proposé par la progression automatique (lib/muscu-progress.ts). */
-export type Target = { kg: number; reps: number; repsMax?: number; kind: "first" | "up" | "reps" | "same" | "deload"; text: string };
-export type WorkoutItem = { exId: string; sets: SetEntry[]; rest: number; note?: string; target?: Target };
-export type Workout = { id: string; name: string; templateId?: string; startedAt: number; endedAt?: number; items: WorkoutItem[] };
+export type Target = { kg: number; reps: number; repsMax?: number; kind: "first" | "up" | "reps" | "same" | "deload"; text: string; /** Nom de la charge quand le matériel est à charge fixe. */ load?: string };
+export type WorkoutItem = { exId: string; sets: SetEntry[]; rest: number; note?: string; gear?: GearId; target?: Target };
+export type Workout = { id: string; name: string; templateId?: string; startedAt: number; endedAt?: number; /** Circuit : repos en fin de tour, en secondes. */ circuit?: number; items: WorkoutItem[] };
 export type ExLookup = (id: string) => Exercise | undefined;
 
 const DAY = 86_400_000;
@@ -52,7 +52,7 @@ export function workoutSummary(w: Workout, byId: ExLookup): WorkoutSummary {
 export function setsPerMuscle(workouts: Workout[], byId: ExLookup): Partial<Record<Muscle, number>> {
   const out: Partial<Record<Muscle, number>> = {};
   for (const w of workouts) for (const it of w.items) {
-    const ex = byId(it.exId); if (!ex) continue;
+    const ex = byId(it.exId); if (!ex || ex.fixed) continue;
     const n = workSets(it).length; if (!n) continue;
     for (const m of ex.primary) out[m] = (out[m] ?? 0) + n;
     for (const m of ex.secondary) out[m] = (out[m] ?? 0) + n / 2;
@@ -117,12 +117,29 @@ export function startWorkout(tpl: Template | null, history: Workout[], now: numb
 /** Transforme une séance faite en modèle réutilisable (séries de travail seulement). */
 export function templateFromWorkout(w: Workout, name: string, id: string): Template {
   return {
-    id, name,
+    id, name, ...(w.circuit ? { circuit: w.circuit } : {}),
     items: w.items.map(it => {
       const ws = it.sets.filter(s => !s.warm);
-      return { exId: it.exId, sets: Math.max(1, ws.length), reps: ws[0]?.reps || 10, rest: it.rest };
+      return {
+        exId: it.exId, sets: Math.max(1, ws.length), reps: ws[0]?.reps || 10, rest: it.rest,
+        ...(it.gear ? { gear: it.gear, start: ws[0]?.kg ?? 0 } : {}), ...(it.note ? { note: it.note } : {}),
+      };
     }),
   };
+}
+
+/**
+ * Circuit : ce qui vient après la série cochée de l'exercice i. On cherche la série la moins
+ * avancée en partant de l'exercice suivant ; roundEnd dit qu'on recommence un tour (repos long).
+ * null quand tout est fait.
+ */
+export function nextInCircuit(w: Workout, i: number): { index: number; round: number; roundEnd: boolean } | null {
+  const left = w.items.map((it, j) => ({ j, k: it.sets.findIndex(s => !s.done) })).filter(x => x.k >= 0);
+  if (!left.length) return null;
+  const round = Math.min(...left.map(x => x.k));
+  const now = left.filter(x => x.k === round);
+  const next = now.find(x => x.j > i) ?? now[0];
+  return { index: next.j, round: round + 1, roundEnd: next.j <= i };
 }
 
 export type Best = { e1rm: number; maxKg: number; maxReps: number; bestVolume: number; sessions: number; lastAt: number };
@@ -159,7 +176,7 @@ export function newRecords(w: Workout, history: Workout[], byId: ExLookup): NewR
   const out: NewRecord[] = [];
   const seen = new Set<string>();
   for (const it of w.items) {
-    if (seen.has(it.exId)) continue; seen.add(it.exId);
+    if (seen.has(it.exId) || byId(it.exId)?.fixed) continue; seen.add(it.exId);
     const prev = bestOf(before, it.exId);
     if (!prev.sessions) continue;
     const now = bestOf([{ ...w, items: w.items.filter(i => i.exId === it.exId) }], it.exId);
@@ -181,6 +198,41 @@ export function exerciseSeries(history: Workout[], exId: string): { at: number; 
     const b = bestOf([w], exId);
     return b.sessions ? [{ at: w.startedAt, e1rm: b.e1rm, maxKg: b.maxKg, maxReps: b.maxReps, volume: b.bestVolume }] : [];
   });
+}
+
+/**
+ * Coche ou décoche une série. Une série cochée recopie sa charge sur les suivantes encore vides et
+ * donne le repos à lancer. next : série suivante à enchaîner (même exercice, ou suivant en circuit).
+ */
+export function checkSet(w: Workout, i: number, k: number, byId: ExLookup): { w: Workout; rest?: { sec: number; label: string }; next?: { i: number; k: number } } {
+  const it = w.items[i], s = it.sets[k];
+  const sets = it.sets.map((x, j) => {
+    if (j === k) return { ...x, done: !x.done };
+    return !s.done && s.kg > 0 && j > k && !x.done && x.kg === 0 ? { ...x, kg: s.kg } : x;
+  });
+  const after = { ...w, items: w.items.map((x, j) => (j === i ? { ...x, sets } : x)) };
+  if (s.done) return { w: after };
+  const name = (j: number) => byId(w.items[j].exId)?.name ?? "";
+  if (w.circuit) {
+    const n = nextInCircuit(after, i);
+    if (!n) return { w: after, rest: { sec: w.circuit, label: "Circuit terminé" } };
+    return { w: after, rest: { sec: n.roundEnd ? w.circuit : it.rest, label: `Tour ${n.round} : ${name(n.index)}` }, next: { i: n.index, k: n.round - 1 } };
+  }
+  const left = sets.findIndex(x => !x.done);
+  return left < 0 ? { w: after, rest: { sec: it.rest, label: "Exercice suivant" } } : { w: after, rest: { sec: it.rest, label: `${name(i)}, série ${left + 1}` }, next: { i, k: left } };
+}
+
+/** Minuteur affiché en bas : repos, ou série chronométrée (work). then : série chronométrée à lancer après le repos. */
+export type Timer = { endAt: number; total: number; label: string; work?: { i: number; k: number; exId: string; sides?: boolean }; then?: { i: number; k: number } };
+export type TimerPhase = "prep" | "work" | "side2" | "rest" | "done";
+/** Où en est le minuteur, et les secondes à afficher pour cette phase. */
+export function timerPhase(t: Timer, now: number): { phase: TimerPhase; left: number } {
+  const left = restLeft(t.endAt, now);
+  if (left === 0) return { phase: "done", left };
+  if (!t.work) return { phase: "rest", left };
+  if (left > t.total) return { phase: "prep", left: left - t.total };
+  if (!t.work.sides) return { phase: "work", left };
+  return left > t.total / 2 ? { phase: "work", left: left - t.total / 2 } : { phase: "side2", left };
 }
 
 /** Secondes restantes d'un repos qui finit à endAt (horodatage), jamais négatif. */

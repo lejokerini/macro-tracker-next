@@ -37,6 +37,16 @@ test("vue d'ensemble d'un client", () => {
   assert.equal(clientOverview({}, [], NOW).name, "");
 });
 
+test("séance envoyée par le coach : circuit, matériel et échauffement conservés", () => {
+  const tpl = BUILTIN_TEMPLATES.find(t => t.id === "esp-seche-a")!;
+  const t = withCoachTemplate(undefined, { ...tpl, items: [...tpl.items, { exId: "pompes", sets: 3, reps: 8, rest: 60, gear: "toString" as never }] }, "lilian", "coach-2", 1).templates[0];
+  assert.equal(t.circuit, 90);
+  assert.deepEqual(t.warmup, tpl.warmup);
+  assert.deepEqual(t.cooldown, tpl.cooldown);
+  assert.deepEqual([t.items[2].gear, t.items[2].start, t.items[2].note], ["kb8-gilet5", 8, tpl.items[2].note]);
+  assert.deepEqual(t.items[t.items.length - 1], { exId: "pompes", sets: 3, reps: 8, rest: 60 }, "matériel inconnu ignoré");
+});
+
 test("séance envoyée par le coach : nettoyée, remplaçable, supprimable", () => {
   const tpl = { ...BUILTIN_TEMPLATES[0], items: [...BUILTIN_TEMPLATES[0].items, { exId: "inconnu", sets: 3, reps: 5, rest: 90 }, { exId: "squat", sets: 99, reps: 0, rest: 1 }] };
   const m = withCoachTemplate({ history: [w("a", 1, 80)] }, tpl, "lilian", "coach-1", 1);

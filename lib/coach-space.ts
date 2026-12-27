@@ -2,7 +2,7 @@
 // l'envoi d'une séance dans l'appli du client. Logique pure, testée dans coach-space.test.ts.
 // Le client choisit de partager avec un code et peut couper le partage à tout moment.
 
-import { BUILTIN_PROGRAMS, EXERCISE_BY_ID, type Template } from "../data/exercises.ts";
+import { BUILTIN_PROGRAMS, EXERCISE_BY_ID, gearLoads, type Template } from "../data/exercises.ts";
 import { mergeMuscu, type MuscuData } from "./muscu-sync.ts";
 import { newRecords, setsPerMuscle, weekStart, workoutSummary, type Workout } from "./workout.ts";
 import type { SummaryDay } from "./integration.ts";
@@ -64,13 +64,21 @@ export function clientOverview(doc: Doc, nutritionDays: SummaryDay[], now: numbe
   };
 }
 
+/** Lignes d'échauffement ou de retour au calme : texte court seulement. */
+const lines = (v: unknown): string[] => (Array.isArray(v) ? v.filter((l): l is string => typeof l === "string").slice(0, 10).map(l => l.slice(0, 200)) : []);
+
 /** Ajoute (ou remplace) une séance envoyée par le coach dans les données du client. */
 export function withCoachTemplate(muscu: Partial<MuscuData> | undefined, tpl: Template, coachName: string, id: string, at: number): MuscuData {
   const clean: Template = {
     id, at, name: tpl.name.slice(0, 80), from: coachName.slice(0, 60), note: tpl.note?.slice(0, 300),
+    ...(tpl.circuit ? { circuit: clamp(tpl.circuit, 15, 600) } : {}),
+    ...(lines(tpl.warmup).length ? { warmup: lines(tpl.warmup) } : {}),
+    ...(lines(tpl.cooldown).length ? { cooldown: lines(tpl.cooldown) } : {}),
     items: tpl.items.filter(i => EXERCISE_BY_ID[i.exId]).slice(0, 20).map(i => ({
       exId: i.exId, sets: clamp(i.sets, 1, 10), reps: clamp(i.reps, 1, 300), rest: clamp(i.rest, 15, 600),
       ...(i.repsMax && i.repsMax > i.reps ? { repsMax: clamp(i.repsMax, 1, 300) } : {}),
+      ...(gearLoads(i.gear) ? { gear: i.gear, start: clamp(i.start ?? 0, 0, 500) } : {}),
+      ...(typeof i.note === "string" && i.note ? { note: i.note.slice(0, 200) } : {}),
     })),
   };
   const base = mergeMuscu(muscu, null);
