@@ -4,9 +4,10 @@
 // - fourchette (ex. 3 × 8 à 12) : on gagne des reps jusqu'au haut de la fourchette, puis on monte
 //   la charge et on repart du bas ;
 // - deux séances de suite sous le minimum à la même charge → on redescend d'environ 10 % ;
-// - poids du corps sans lest : une rep de plus ; gainage : 5 secondes de plus.
+// - poids du corps sans lest : une rep de plus ; gainage : 5 secondes de plus ;
+// - matériel à charge fixe (gear) : on passe à la charge suivante qu'on possède, jamais entre deux.
 
-import type { Exercise, Program, Template, TemplateItem } from "../data/exercises";
+import { gearLoads, type Exercise, type Load, type Program, type Template, type TemplateItem } from "../data/exercises.ts";
 import { lastSets, prefillSets, workSets, type SetEntry, type Target, type Workout, type WorkoutItem } from "./workout.ts";
 
 export type { Target };
@@ -30,12 +31,41 @@ function recentSessions(history: Workout[], exId: string, before: number, n: num
   return out;
 }
 
+/** Objectif avec un matériel à charge fixe (loads : charges possibles, de la plus légère à la plus lourde). */
+function fixedLoadTarget(last: SetEntry[] | undefined, prev: SetEntry[] | undefined, item: { reps: number; repsMax?: number; sets: number; start?: number }, loads: Load[]): Target {
+  const low = item.reps, high = item.repsMax && item.repsMax > low ? item.repsMax : undefined, top = high ?? low;
+  const goal = (l: Load, reps: number, kind: Target["kind"], text: string): Target =>
+    ({ kg: l.kg, load: l.label, reps, repsMax: high && high > reps ? high : undefined, kind, text });
+  if (!last) return goal(loads.find(l => l.kg === item.start) ?? loads[0], low, "first", loads.length > 1 ? "Première fois : si c'est trop facile ou trop dur, change la charge." : "Première fois : note les reps que tu tiens proprement.");
+
+  const kg = Math.max(...last.map(s => s.kg));
+  let i = loads.length - 1;
+  while (i > 0 && loads[i].kg > kg) i--;
+  const cur = loads[i];
+  if (cur.kg !== kg) return goal(cur, low, "same", "La dernière fois, tu avais une autre charge : voici la plus proche avec ce matériel.");
+
+  const atKg = last.filter(s => s.kg === kg);
+  const minReps = Math.min(...atKg.map(s => s.reps));
+  if (atKg.length >= item.sets && minReps >= top) {
+    const next = loads[i + 1];
+    return next
+      ? goal(next, low, "up", `Toutes les séries réussies : passe à ${next.label} et repars à ${low} reps.`)
+      : goal(cur, minReps + 1, "reps", "Tu es à la charge max de ton matériel : une rep de plus, ou la version plus dure de la fiche.");
+  }
+  const failed = (sets?: SetEntry[]) => !!sets && Math.max(...sets.map(s => s.kg)) === kg && sets.some(s => s.kg === kg && s.reps < low);
+  if (i > 0 && failed(last) && failed(prev)) return goal(loads[i - 1], low, "deload", `Deux séances sous ${low} reps : reviens à ${loads[i - 1].label} pour repartir.`);
+  return goal(cur, Math.min(top, Math.max(low, minReps + 1)), "reps", `Garde la même charge et gagne des reps jusqu'à ${top}.`);
+}
+
 /**
  * Objectif du jour pour un exercice. item = la ligne du modèle (séries, reps visées,
  * fourchette) ; sans modèle, on reprend les reps de la dernière fois.
  */
-export function suggestTarget(history: Workout[], ex: Exercise, item: Pick<TemplateItem, "reps" | "repsMax" | "sets"> | null, inc: number, before = Infinity): Target {
+export function suggestTarget(history: Workout[], ex: Exercise, item: Pick<TemplateItem, "reps" | "repsMax" | "sets" | "gear" | "start"> | null, inc: number, before = Infinity): Target {
   const [last, prev] = recentSessions(history, ex.id, before, 2);
+  if (ex.fixed) return { kg: 0, reps: item?.reps ?? last?.[0].reps ?? 30, kind: "same", text: "Durée fixe : soigne la qualité, pas la durée." };
+  const loads = gearLoads(item?.gear);
+  if (item && loads) return fixedLoadTarget(last, prev, item, loads);
   const low = item?.reps ?? (last ? Math.min(...last.map(s => s.reps)) : ex.kind === "temps" ? 30 : 10);
   const high = item?.repsMax && item.repsMax > low ? item.repsMax : undefined;
   const top = high ?? low;
@@ -86,13 +116,13 @@ export type PlannedItem = WorkoutItem;
 /** Prépare une séance à partir d'un modèle, avec un objectif par exercice. */
 export function planWorkout(tpl: Template, history: Workout[], byId: (id: string) => Exercise | undefined, inc: (ex: Exercise) => number, now: number, id: string): Workout & { items: PlannedItem[] } {
   return {
-    id, startedAt: now, name: tpl.name, templateId: tpl.id,
+    id, startedAt: now, name: tpl.name, templateId: tpl.id, ...(tpl.circuit ? { circuit: tpl.circuit } : {}),
     items: tpl.items.map(i => {
       const ex = byId(i.exId);
       if (!ex) return { exId: i.exId, rest: i.rest, sets: prefillSets(history, i.exId, i.sets, i.reps) };
       const target = suggestTarget(history, ex, i, inc(ex), now);
-      const sets = target.kind === "first" ? prefillSets(history, i.exId, i.sets, i.reps) : targetSets(target, i.sets);
-      return { exId: i.exId, rest: i.rest, sets, target };
+      const sets = target.kind === "first" && !target.load ? prefillSets(history, i.exId, i.sets, i.reps) : targetSets(target, i.sets);
+      return { exId: i.exId, rest: i.rest, sets, target, ...(i.gear ? { gear: i.gear } : {}), ...(i.note ? { note: i.note } : {}) };
     }),
   };
 }

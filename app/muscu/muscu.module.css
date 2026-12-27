@@ -167,3 +167,9 @@
 .goal { font-size: 13px; margin: -4px 0 8px; padding: 6px 10px; border-radius: 12px; background: var(--chip); }
 .goalUp { background: var(--good-bg); color: var(--good); }
 .goalDown { background: var(--warm-bg); color: var(--warm); }
+.note { font-size: 14px; margin: 0 0 8px; }
+.steps { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 0 14px; }
+.steps summary { cursor: pointer; font-weight: 600; min-height: 48px; display: flex; align-items: center; }
+.steps ul { padding-bottom: 14px; font-size: 14px; }
+.ex { scroll-margin-top: 76px; }
+.timerBtn { width: 100%; margin-top: 8px; }

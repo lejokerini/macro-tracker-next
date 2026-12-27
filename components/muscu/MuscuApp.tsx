@@ -2,7 +2,7 @@
 
 import { ArrowLeft, Trophy } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import styles from "@/app/muscu/muscu.module.css";
 import BodyMap, { type Level } from "@/components/muscu/BodyMap";
 import { updateMuscu } from "@/lib/cloud-sync";
@@ -10,13 +10,13 @@ import { createBrowserSupabaseClient } from "@/lib/supabase";
 import { nextInProgram, planWorkout, plannedItem, programWeekCount } from "@/lib/muscu-progress";
 import { EMPTY_MUSCU, hasMuscu, mergeMuscu, readLocalMuscu, sameMuscu, writeLocalMuscu, type MuscuData } from "@/lib/muscu-sync";
 import {
-  BUILTIN_PROGRAMS, BUILTIN_TEMPLATES, EQUIPMENTS, EXERCISES, INCREMENT, MUSCLE_ORDER, MUSCLE_ROLE, MUSCLES,
+  BUILTIN_PROGRAMS, BUILTIN_TEMPLATES, EQUIPMENTS, EXERCISES, INCREMENT, KIT_GROUP, KIT_NOTE, MUSCLE_ORDER, MUSCLE_ROLE, MUSCLES,
   type Equipment, type Exercise, type LoadKind, type Muscle, type Program, type Template,
 } from "@/data/exercises";
 import {
-  bestOf, e1rm, exerciseSeries, formatDuration, formatKg, formatTonnage, inWeek, lastSets, newRecords, parseNum,
-  restLeft, setsPerMuscle, startWorkout, templateFromWorkout, weeklyTotals, workSets, workoutSummary,
-  type NewRecord, type SetEntry, type Workout, type WorkoutItem,
+  bestOf, checkSet, e1rm, exerciseSeries, formatDuration, formatKg, formatTonnage, inWeek, lastSets, newRecords, parseNum,
+  setsPerMuscle, startWorkout, templateFromWorkout, timerPhase, weeklyTotals, workSets, workoutSummary,
+  type NewRecord, type SetEntry, type Timer, type Workout, type WorkoutItem,
 } from "@/lib/workout";
 
 // Musculation : séance en cours (séries, charges, minuteur de repos), bibliothèque d'exercices
@@ -26,9 +26,8 @@ import {
 type View = "seance" | "exercices" | "historique";
 const VIEWS: View[] = ["seance", "exercices", "historique"];
 const VIEW_LABEL: Record<View, string> = { seance: "Séance", exercices: "Exercices", historique: "Historique" };
-const RESTS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
+const RESTS = [15, 20, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300];
 
-type Rest = { endAt: number; total: number; label: string };
 type Dialog =
   | { kind: "exercise"; id: string }
   | { kind: "picker"; replace?: number }
@@ -63,17 +62,25 @@ function describeSets(sets: SetEntry[], kind: LoadKind): string {
   return parts.join(", ");
 }
 
-function beep() {
+// Un seul contexte audio, réveillé à chaque appui : l'iPhone bloque le son lancé sans geste.
+let audio: AudioContext | null = null;
+function unlockAudio() {
   try {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AC();
+    audio ??= new AC();
+    if (audio.state !== "running") audio.resume().catch(() => {});
+  } catch {}
+}
+function beep() {
+  try {
+    unlockAudio();
+    const ctx = audio!;
     [0, 0.25, 0.5].forEach(t => {
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
       g.gain.setValueAtTime(0.25, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.18);
       o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2);
     });
-    setTimeout(() => ctx.close(), 1200);
   } catch {}
   try { navigator.vibrate?.([200, 100, 200]); } catch {}
 }
@@ -84,12 +91,12 @@ export default function MuscuApp() {
   const [data, setDataState] = useState<MuscuData>(EMPTY_MUSCU);
   const { history, templates: mine, custom } = data;
   const [cloud, setCloud] = useState<"off" | "syncing" | "ok" | "error">("off");
-  const [rest, setRestState] = useState<Rest | null>(null);
+  const [rest, setRestState] = useState<Timer | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toastMsg, setToastMsg] = useState("");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const beeped = useRef(false);
+  const phase = useRef("");
 
   const toast = useCallback((m: string) => {
     setToastMsg(m);
@@ -100,7 +107,7 @@ export default function MuscuApp() {
   useEffect(() => {
     setDataState(readLocalMuscu(localStorage));
     setActiveState(load<Workout | null>("active", null));
-    const r = load<Rest | null>("rest", null);
+    const r = load<Timer | null>("rest", null);
     if (r && r.endAt > Date.now()) setRestState(r);
     const h = location.hash.slice(1) as View;
     if (VIEWS.includes(h)) setViewState(h);
@@ -112,11 +119,6 @@ export default function MuscuApp() {
     const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
   }, [active, rest]);
-
-  useEffect(() => {
-    if (!rest) return;
-    if (now >= rest.endAt && !beeped.current) { beeped.current = true; beep(); }
-  }, [now, rest]);
 
   // Écran allumé pendant une séance, quand le navigateur le permet.
   useEffect(() => {
@@ -174,7 +176,41 @@ export default function MuscuApp() {
   const setActive = (w: Workout | null) => { setActiveState(w); save("active", w); };
   const inc = useCallback((ex: Exercise) => INCREMENT[ex.equipment], []);
   const program = BUILTIN_PROGRAMS.find(p => p.id === data.program) ?? null;
-  const setRest = (r: Rest | null) => { beeped.current = false; setRestState(r); save("rest", r); };
+  const setRest = (r: Timer | null) => { phase.current = ""; setRestState(r); save("rest", r); };
+
+  /** Lance le chrono d'une série en secondes, les deux côtés à la suite si l'exercice se fait un côté après l'autre. */
+  const startWork = (i: number, k: number, lead = 5) => {
+    const it = active?.items[i], ex = it && byId(it.exId);
+    if (!it?.sets[k] || !ex) return setRest(null);
+    const total = Math.max(1, it.sets[k].reps) * (ex.side ? 2 : 1);
+    setRest({ endAt: Date.now() + (lead + total) * 1000, total, label: `${ex.name}, série ${k + 1}`, work: { i, k, exId: ex.id, sides: ex.side } });
+  };
+  /** Coche une série et lance le repos. auto : la série vient du chrono, la suivante partira toute seule après le repos. */
+  const check = (i: number, k: number, auto = false) => {
+    if (!active) return;
+    const r = checkSet(active, i, k, byId);
+    setActive(r.w);
+    if (!r.rest) return;
+    const chain = auto && r.next && byId(r.w.items[r.next.i].exId)?.kind === "temps" ? { then: r.next } : {};
+    setRest({ endAt: Date.now() + r.rest.sec * 1000, total: r.rest.sec, label: r.rest.label, ...chain });
+    const to = r.next?.i;
+    if (to !== undefined && to !== i) setTimeout(() => document.getElementById(`ex-${to}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  };
+
+  // Sonne à chaque changement de phase du minuteur, et enchaîne séries chronométrées et repos.
+  useEffect(() => {
+    if (!rest) return;
+    const p = timerPhase(rest, now).phase, before = phase.current;
+    if (p === before) return;
+    phase.current = p;
+    if (!before && p !== "done") return;
+    beep();
+    if (p !== "done") return;
+    if (rest.work) {
+      const { i, k, exId } = rest.work, it = active?.items[i];
+      if (it?.exId === exId && it.sets[k] && !it.sets[k].done) check(i, k, true); else setRest(null);
+    } else if (rest.then) startWork(rest.then.i, rest.then.k, 0);
+  }, [now, rest]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function start(tpl: Template | null) {
     if (active && !confirm("Une séance est déjà en cours. La remplacer ?")) return;
@@ -232,8 +268,8 @@ export default function MuscuApp() {
 
       <main className={cx(styles.wrap, styles.main)}>
         {view === "seance" && (active
-          ? <Live w={active} now={now} history={history} byId={byId} setW={setActive}
-              onRest={(sec, label) => setRest({ endAt: Date.now() + sec * 1000, total: sec, label })}
+          ? <Live w={active} tpl={mine.find(t => t.id === active.templateId) ?? TPL_BY_ID.get(active.templateId ?? "")} now={now} history={history} byId={byId} setW={setActive}
+              onCheck={(i, k) => { unlockAudio(); check(i, k); }} onTimer={(i, k) => { unlockAudio(); startWork(i, k); }}
               onPick={replace => setDialog({ kind: "picker", replace })} onOpen={id => setDialog({ kind: "exercise", id })}
               onFinish={finish} onCancel={() => { if (confirm("Abandonner cette séance ? Les séries ne seront pas enregistrées.")) { setActive(null); setRest(null); } }} />
           : <StartScreen history={history} mine={mine} byId={byId} onStart={start} onPick={() => setDialog({ kind: "picker" })}
@@ -243,7 +279,7 @@ export default function MuscuApp() {
         {view === "historique" && <History history={history} byId={byId} now={now} onOpen={id => setDialog({ kind: "workout", id })} onBackup={() => setDialog({ kind: "backup" })} />}
       </main>
 
-      {rest && <RestBar rest={rest} now={now} onChange={r => setRest(r)} />}
+      {rest && <RestBar rest={rest} now={now} onChange={r => setRest(r)} onNext={() => { unlockAudio(); if (rest.then) startWork(rest.then.i, rest.then.k); }} />}
 
       {dialog && (
         <div className={styles.backdrop} onClick={e => { if (e.target === e.currentTarget) setDialog(null); }}>
@@ -271,7 +307,8 @@ export default function MuscuApp() {
 }
 
 /* ---------- Démarrer ---------- */
-const repsLabel = (i: { reps: number; repsMax?: number }, timed: boolean) => (i.repsMax ? `${i.reps} à ${i.repsMax}` : `${i.reps}`) + (timed ? " s" : "");
+const repsRange = (i: { reps: number; repsMax?: number }) => (i.repsMax && i.repsMax > i.reps ? `${i.reps} à ${i.repsMax}` : `${i.reps}`);
+const repsLabel = (i: { reps: number; repsMax?: number }, ex?: Exercise) => repsRange(i) + (ex?.kind === "temps" ? " s" : "") + (ex?.side ? " / côté" : "");
 const TPL_BY_ID = new Map(BUILTIN_TEMPLATES.map(t => [t.id, t]));
 
 function CloudNote({ cloud, signedIn }: { cloud: "off" | "syncing" | "ok" | "error"; signedIn: boolean }) {
@@ -287,12 +324,22 @@ function StartScreen({ history, mine, byId, onStart, onPick, onDelete, program, 
   const last = [...history].sort((a, b) => b.startedAt - a.startedAt)[0];
   const next = program ? nextInProgram(program, history) : null;
   const nextTpl = next ? TPL_BY_ID.get(next.templateId) : undefined;
+  // Les séances du même matériel que le programme suivi passent en premier.
+  const groups = [...new Set([...(program ? [program.group] : []), ...BUILTIN_TEMPLATES.map(t => t.group)])];
+  const programBtn = (p: Program) => (
+    <button key={p.id} type="button" className={cx(styles.card, styles.cardBtn)} aria-pressed={program?.id === p.id} onClick={() => { onProgram(p.id); setChoosing(false); window.scrollTo(0, 0); }}>
+      <div className={styles.cat}><span>{p.perWeek}</span></div>
+      <h3>{p.name}</h3>
+      {p.note && <span className={styles.muted}>{p.note}</span>}
+      <div className={styles.meta}>{p.templateIds.map(id => <span key={id} className={styles.pill}>{TPL_BY_ID.get(id)?.name}</span>)}</div>
+    </button>
+  );
   const card = (t: Template, own: boolean) => (
     <div key={t.id} className={styles.card}>
       <div className={styles.cat}><span>{t.from ? `Envoyé par ${t.from}` : own ? "Mon modèle" : "Modèle"}</span><span>{t.items.length} exercices</span></div>
       <h3>{t.name}</h3>
       {t.note && <p className={styles.muted} style={{ margin: 0 }}>{t.note}</p>}
-      <ul className={styles.list}>{t.items.map((i, k) => <li key={k}>{i.sets} × {repsLabel(i, byId(i.exId)?.kind === "temps")} · {byId(i.exId)?.name ?? i.exId}</li>)}</ul>
+      <ul className={styles.list}>{t.items.map((i, k) => <li key={k}>{i.sets} × {repsLabel(i, byId(i.exId))} · {byId(i.exId)?.name ?? i.exId}</li>)}</ul>
       <div className={styles.acts}>
         <button type="button" className={cx(styles.btn, styles.primary)} onClick={() => onStart(t)}>Commencer</button>
         {own && <button type="button" className={cx(styles.btn, styles.danger)} onClick={() => onDelete(t.id)} style={{ flex: "none" }}>Supprimer</button>}
@@ -323,23 +370,21 @@ function StartScreen({ history, mine, byId, onStart, onPick, onDelete, program, 
         <>
           <h3 className={styles.section}>Choisis un programme</h3>
           <p className={styles.muted} style={{ marginTop: -4 }}>Un programme enchaîne les séances dans l'ordre : l'appli te propose toujours la suivante.</p>
-          <div className={styles.grid}>
-            {BUILTIN_PROGRAMS.map(p => (
-              <button key={p.id} type="button" className={cx(styles.card, styles.cardBtn)} aria-pressed={program?.id === p.id} onClick={() => { onProgram(p.id); setChoosing(false); }}>
-                <div className={styles.cat}><span>{p.perWeek}</span></div>
-                <h3>{p.name}</h3>
-                {p.note && <span className={styles.muted}>{p.note}</span>}
-                <div className={styles.meta}>{p.templateIds.map(id => <span key={id} className={styles.pill}>{TPL_BY_ID.get(id)?.name}</span>)}</div>
-              </button>
-            ))}
-          </div>
+          <div className={styles.grid}>{BUILTIN_PROGRAMS.filter(p => !p.group).map(programBtn)}</div>
+          <h3 className={styles.section}>{KIT_GROUP} : choisis ton objectif</h3>
+          <p className={styles.muted} style={{ marginTop: -4 }}>{KIT_NOTE}</p>
+          <div className={styles.grid}>{BUILTIN_PROGRAMS.filter(p => p.group === KIT_GROUP).map(programBtn)}</div>
           {program && <button type="button" className={cx(styles.link)} style={{ marginTop: 10 }} onClick={() => { onProgram(""); setChoosing(false); }}>Arrêter de suivre un programme</button>}
         </>
       )}
 
       {mine.length > 0 && <><h3 className={styles.section}>Mes modèles</h3><div className={styles.grid}>{mine.map(t => card(t, true))}</div></>}
-      <h3 className={styles.section}>Toutes les séances</h3>
-      <div className={styles.grid}>{BUILTIN_TEMPLATES.map(t => card(t, false))}</div>
+      {groups.map(gr => (
+        <Fragment key={gr ?? ""}>
+          <h3 className={styles.section}>{gr ? `Séances ${gr.toLowerCase()}` : "Toutes les séances"}</h3>
+          <div className={styles.grid}>{BUILTIN_TEMPLATES.filter(t => t.group === gr).map(t => card(t, false))}</div>
+        </Fragment>
+      ))}
       <p className={styles.muted} style={{ marginTop: 20 }}>À la fin d'une séance, tu peux l'enregistrer comme modèle pour la refaire.</p>
       <CloudNote cloud={cloud} signedIn={signedIn} />
       <p className={styles.muted}>Tu as un coach ? <Link href="/coach#coach">Partage tes séances avec lui</Link>.</p>
@@ -348,9 +393,9 @@ function StartScreen({ history, mine, byId, onStart, onPick, onDelete, program, 
 }
 
 /* ---------- Séance en cours ---------- */
-function Live({ w, now, history, byId, setW, onRest, onPick, onOpen, onFinish, onCancel }: {
-  w: Workout; now: number; history: Workout[]; byId: (id: string) => Exercise | undefined; setW: (w: Workout) => void;
-  onRest: (sec: number, label: string) => void; onPick: (replace?: number) => void; onOpen: (id: string) => void; onFinish: () => void; onCancel: () => void;
+function Live({ w, tpl, now, history, byId, setW, onCheck, onTimer, onPick, onOpen, onFinish, onCancel }: {
+  w: Workout; tpl?: Template; now: number; history: Workout[]; byId: (id: string) => Exercise | undefined; setW: (w: Workout) => void;
+  onCheck: (i: number, k: number) => void; onTimer: (i: number, k: number) => void; onPick: (replace?: number) => void; onOpen: (id: string) => void; onFinish: () => void; onCancel: () => void;
 }) {
   const s = workoutSummary(w, byId);
   const setItem = (i: number, it: WorkoutItem | null) => {
@@ -372,21 +417,24 @@ function Live({ w, now, history, byId, setW, onRest, onPick, onOpen, onFinish, o
         <button type="button" className={cx(styles.btn, styles.primary)} onClick={onFinish}>Terminer</button>
         <button type="button" className={cx(styles.btn, styles.small, styles.danger)} onClick={onCancel}>Abandonner</button>
       </div>
+      {tpl?.warmup && <details className={styles.steps} open={s.sets === 0}><summary>Échauffement</summary><ul className={styles.cues}>{tpl.warmup.map((l, k) => <li key={k}>{l}</li>)}</ul></details>}
+      {!!w.circuit && <p className={styles.tip} style={{ margin: 0 }}>Circuit : fais une série de chaque exercice, puis {formatDuration(w.circuit)} de repos à la fin du tour. L'appli te mène à l'exercice suivant.</p>}
       {w.items.length === 0 && <div className={styles.empty}>Séance vide. Ajoute ton premier exercice.</div>}
       {w.items.map((it, i) => {
         const ex = byId(it.exId);
         if (!ex) return null;
-        return <ExerciseBlock key={i + it.exId} it={it} ex={ex} prev={lastSets(history, it.exId, w.startedAt)} first={i === 0} lastOne={i === w.items.length - 1}
-          set={next => setItem(i, next)} onRest={onRest} onOpen={() => onOpen(it.exId)} onReplace={() => onPick(i)} onMove={d => move(i, d)} />;
+        return <ExerciseBlock key={i + it.exId} id={`ex-${i}`} it={it} ex={ex} prev={lastSets(history, it.exId, w.startedAt)} first={i === 0} lastOne={i === w.items.length - 1}
+          set={next => setItem(i, next)} onCheck={k => onCheck(i, k)} onTimer={k => onTimer(i, k)} onOpen={() => onOpen(it.exId)} onReplace={() => onPick(i)} onMove={d => move(i, d)} />;
       })}
       <button type="button" className={styles.addEx} onClick={() => onPick()}>+ Ajouter un exercice</button>
+      {tpl?.cooldown && <details className={styles.steps}><summary>Retour au calme</summary><ul className={styles.cues}>{tpl.cooldown.map((l, k) => <li key={k}>{l}</li>)}</ul></details>}
     </div>
   );
 }
 
-function ExerciseBlock({ it, ex, prev, first, lastOne, set, onRest, onOpen, onReplace, onMove }: {
-  it: WorkoutItem; ex: Exercise; prev: SetEntry[]; first: boolean; lastOne: boolean; set: (it: WorkoutItem | null) => void;
-  onRest: (sec: number, label: string) => void; onOpen: () => void; onReplace: () => void; onMove: (d: number) => void;
+function ExerciseBlock({ id, it, ex, prev, first, lastOne, set, onCheck, onTimer, onOpen, onReplace, onMove }: {
+  id: string; it: WorkoutItem; ex: Exercise; prev: SetEntry[]; first: boolean; lastOne: boolean; set: (it: WorkoutItem | null) => void;
+  onCheck: (k: number) => void; onTimer: (k: number) => void; onOpen: () => void; onReplace: () => void; onMove: (d: number) => void;
 }) {
   const [menu, setMenu] = useState(false);
   const timed = ex.kind === "temps";
@@ -403,28 +451,19 @@ function ExerciseBlock({ it, ex, prev, first, lastOne, set, onRest, onOpen, onRe
       return next;
     }) });
   };
-  const toggle = (k: number) => {
-    const s = it.sets[k];
-    const nextSets = it.sets.map((x, j) => (j === k ? { ...x, done: !x.done } : x));
-    // Une série cochée recopie sa charge sur les séries suivantes encore vides.
-    if (!s.done && s.kg > 0) for (let j = k + 1; j < nextSets.length; j++) if (!nextSets[j].done && nextSets[j].kg === 0) nextSets[j] = { ...nextSets[j], kg: s.kg };
-    set({ ...it, sets: nextSets });
-    if (!s.done) {
-      const remaining = nextSets.some(x => !x.done);
-      onRest(it.rest, remaining ? `${ex.name}, série ${k + 2}` : "Exercice suivant");
-    }
-  };
+  const nextSet = it.sets.findIndex(s => !s.done);
   const doneCount = workSets(it).length;
   const best = it.sets.filter(s => s.done).reduce((a, s) => Math.max(a, e1rm(s.kg, s.reps)), 0);
   return (
-    <section className={styles.ex}>
+    <section className={styles.ex} id={id}>
       <div className={styles.exHead}>
         <h3><button type="button" className={styles.exTitle} onClick={onOpen}>{ex.name}</button></h3>
         <button type="button" className={styles.icon} onClick={() => setMenu(m => !m)} aria-expanded={menu} aria-label="Options de l'exercice">⋯</button>
       </div>
       <p className={styles.prev}>{prev.length ? `Dernière fois : ${describeSets(prev, ex.kind)}` : "Première fois sur cet exercice"}{best > 0 && ` · 1RM estimé ${formatKg(best)} kg`}</p>
-      {it.target && it.target.kind !== "first" && <p className={cx(styles.goal, it.target.kind === "up" && styles.goalUp, it.target.kind === "deload" && styles.goalDown)}>
-        <strong>{it.target.kind === "up" ? "↑ " : it.target.kind === "deload" ? "↓ " : ""}Objectif : {ex.kind === "temps" ? `${it.target.reps} s` : `${it.target.kg > 0 ? `${formatKg(it.target.kg)} kg × ` : ""}${it.target.repsMax ? `${it.target.reps} à ${it.target.repsMax}` : it.target.reps} reps`}</strong> · {it.target.text}
+      {it.note && <p className={styles.note}>{it.note}</p>}
+      {it.target && (it.target.kind !== "first" || it.target.load) && <p className={cx(styles.goal, it.target.kind === "up" && styles.goalUp, it.target.kind === "deload" && styles.goalDown)}>
+        <strong>{it.target.kind === "up" ? "↑ " : it.target.kind === "deload" ? "↓ " : ""}Objectif : {it.target.kg > 0 && !it.target.load ? `${formatKg(it.target.kg)} kg × ` : ""}{repsRange(it.target)}{timed ? " s" : " reps"}{ex.side ? " par côté" : ""}{it.target.load ? `, ${it.target.load}` : ""}</strong> · {it.target.text}
       </p>}
       {menu && <div className={styles.exFoot} style={{ marginTop: 0, marginBottom: 8 }}>
         <button type="button" className={cx(styles.btn, styles.small)} onClick={() => { onMove(-1); setMenu(false); }} disabled={first}>Monter</button>
@@ -433,7 +472,7 @@ function ExerciseBlock({ it, ex, prev, first, lastOne, set, onRest, onOpen, onRe
         <button type="button" className={cx(styles.btn, styles.small, styles.danger)} onClick={() => set(null)}>Retirer</button>
       </div>}
       <table className={styles.sets}>
-        <thead><tr><th>Série</th><th className={styles.prevCell}>Avant</th>{!timed && <th>{kgLabel}</th>}<th>{timed ? "Secondes" : "Reps"}</th><th><span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Fait</span></th></tr></thead>
+        <thead><tr><th>Série</th><th className={styles.prevCell}>Avant</th>{!timed && <th>{kgLabel}</th>}<th>{timed ? "Secondes" : "Reps"}{ex.side ? " / côté" : ""}</th><th><span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Fait</span></th></tr></thead>
         <tbody>
           {it.sets.map((s, k) => {
             const p = prev[k];
@@ -445,18 +484,19 @@ function ExerciseBlock({ it, ex, prev, first, lastOne, set, onRest, onOpen, onRe
                 <td className={styles.prevCell}>{p ? (timed ? `${p.reps} s` : p.kg > 0 ? `${formatKg(p.kg)} × ${p.reps}` : `${p.reps}`) : "–"}</td>
                 {!timed && <td><NumInput value={s.kg} step={0.5} label={`${kgLabel} série ${k + 1}`} onChange={v => update(k, { kg: v })} /></td>}
                 <td><NumInput value={s.reps} step={1} label={`${timed ? "Secondes" : "Reps"} série ${k + 1}`} onChange={v => update(k, { reps: Math.round(v) })} /></td>
-                <td><button type="button" className={styles.check} aria-pressed={s.done} onClick={() => toggle(k)} aria-label={s.done ? "Série faite, appuie pour annuler" : "Valider la série"}>✓</button></td>
+                <td><button type="button" className={styles.check} aria-pressed={s.done} onClick={() => onCheck(k)} aria-label={s.done ? "Série faite, appuie pour annuler" : "Valider la série"}>✓</button></td>
               </tr>
             );
           })}
         </tbody>
       </table>
+      {timed && nextSet >= 0 && <button type="button" className={cx(styles.btn, styles.primary, styles.timerBtn)} onClick={() => onTimer(nextSet)}>Lancer le chrono, série {nextSet + 1}</button>}
       <div className={styles.exFoot}>
         <button type="button" className={cx(styles.btn, styles.small)} onClick={() => { const l = it.sets[it.sets.length - 1]; set({ ...it, sets: [...it.sets, { reps: l?.reps ?? 10, kg: l?.kg ?? 0, done: false }] }); }}>+ Série</button>
         <button type="button" className={cx(styles.btn, styles.small)} disabled={it.sets.length <= 1} onClick={() => set({ ...it, sets: it.sets.slice(0, -1) })}>− Série</button>
         <label className={styles.muted} style={{ display: "flex", gap: 6, alignItems: "center", marginLeft: "auto" }}>Repos
           <select value={it.rest} onChange={e => set({ ...it, rest: Number(e.target.value) })}>
-            {RESTS.map(r => <option key={r} value={r}>{formatDuration(r)}</option>)}
+            {(RESTS.includes(it.rest) ? RESTS : [...RESTS, it.rest].sort((a, b) => a - b)).map(r => <option key={r} value={r}>{formatDuration(r)}</option>)}
           </select>
         </label>
         <span className={styles.muted}>{doneCount}/{it.sets.filter(s => !s.warm).length}</span>
@@ -483,22 +523,26 @@ function NumInput({ value, onChange, label, step }: { value: number; onChange: (
   );
 }
 
-/* ---------- Minuteur de repos ---------- */
-function RestBar({ rest, now, onChange }: { rest: Rest; now: number; onChange: (r: Rest | null) => void }) {
-  const left = restLeft(rest.endAt, now);
-  const pct = rest.total ? Math.min(100, (left / rest.total) * 100) : 0;
+/* ---------- Minuteur : repos et séries chronométrées ---------- */
+function RestBar({ rest, now, onChange, onNext }: { rest: Timer; now: number; onChange: (r: Timer | null) => void; onNext: () => void }) {
+  const { phase, left } = timerPhase(rest, now);
+  const span = rest.work?.sides ? rest.total / 2 : rest.total;
+  const pct = span ? Math.min(100, (left / span) * 100) : 0;
+  const what = phase === "prep" ? "Prépare-toi" : phase === "side2" ? "2e côté" : phase === "work" ? (rest.work?.sides ? "1er côté" : "En cours") : left === 0 ? "Repos terminé" : "Repos";
   const add = (d: number) => {
     const endAt = Math.max(Date.now(), rest.endAt) + d * 1000;
     onChange({ ...rest, endAt, total: Math.max(rest.total + d, 1) });
   };
   return (
-    <div className={cx(styles.rest, left === 0 && styles.restDone)} role="timer" aria-live="off">
+    <div className={cx(styles.rest, (left === 0 || phase === "work" || phase === "side2") && styles.restDone)} role="timer" aria-live="off">
       <div className={cx(styles.wrap, styles.restIn)}>
         <span className={styles.restTime}>{left === 0 ? "Go" : formatDuration(left)}</span>
-        <span className={styles.restLbl}>{left === 0 ? "Repos terminé" : "Repos"} · {rest.label}</span>
-        <button type="button" className={styles.restBtn} onClick={() => add(-15)} disabled={left === 0}>−15</button>
-        <button type="button" className={styles.restBtn} onClick={() => add(15)}>+15</button>
-        <button type="button" className={styles.restBtn} onClick={() => onChange(null)}>{left === 0 ? "Fermer" : "Passer"}</button>
+        <span className={styles.restLbl}>{what} · {rest.label}</span>
+        {rest.work ? <button type="button" className={styles.restBtn} onClick={() => onChange(null)}>Arrêter</button> : <>
+          <button type="button" className={styles.restBtn} onClick={() => add(-15)} disabled={left === 0}>−15</button>
+          <button type="button" className={styles.restBtn} onClick={() => add(15)}>+15</button>
+          <button type="button" className={styles.restBtn} onClick={() => (rest.then ? onNext() : onChange(null))}>{left === 0 ? "Fermer" : "Passer"}</button>
+        </>}
       </div>
       <div className={styles.wrap}><div className={styles.restBar}><i style={{ width: `${pct}%` }} /></div></div>
     </div>

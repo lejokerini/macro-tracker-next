@@ -224,7 +224,9 @@ function SendTemplate({ id, call, sent, reload }: { id: string; call: Call; sent
       <form className={cx(styles.card, styles.form)} onSubmit={send}>
         <label>Séance<select value={pick} onChange={e => setPick(e.target.value)}>
           {mine.length > 0 && <optgroup label="Mes modèles">{mine.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>}
-          <optgroup label="Modèles de départ">{BUILTIN_TEMPLATES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>
+          {[...new Set(BUILTIN_TEMPLATES.map(t => t.group))].map(gr => (
+            <optgroup key={gr ?? ""} label={gr ?? "Modèles de départ"}>{BUILTIN_TEMPLATES.filter(t => t.group === gr).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>
+          ))}
         </select></label>
         {tpl && <ul className={styles.list}>{tpl.items.map((i, k) => <li key={k}>{i.sets} × {i.repsMax ? `${i.reps} à ${i.repsMax}` : i.reps}{EXERCISE_BY_ID[i.exId]?.kind === "temps" ? " s" : ""} · {EXERCISE_BY_ID[i.exId]?.name ?? i.exId}</li>)}</ul>}
         <label>Nom vu par le client (facultatif)<input type="text" value={name} onChange={e => setName(e.target.value)} placeholder={tpl?.name} /></label>
