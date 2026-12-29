@@ -264,7 +264,7 @@ const RIR = "Arrête chaque série à 1 ou 2 reps de l'échec.";
 const KIT_TEMPLATES: Template[] = ([
   // Niveau national : figures de force, puissance de frappe et rounds, sur un cycle de 4 semaines.
   {
-    id: "esp-nat-tirage", name: "National tirage", note: "Traction à un bras, drapeau complet et chaîne postérieure, environ 80 min. Qualité maximale sur les deux premiers exercices.",
+    id: "esp-nat-tirage", name: "National tirage", note: "Traction à un bras, drapeau complet et chaîne postérieure, environ 75 min. Qualité maximale sur les deux premiers exercices.",
     warmup: ["Corde à sauter ou sautillements, 3 min", "Suspension bras tendus, 2 fois 20 s", "Tractions d'omoplates, 2 fois 8", "Halo : kettlebell autour de la tête, 6 tours dans chaque sens", "Tractions : 5 au poids du corps, puis 3 avec le gilet, 90 s de repos entre les deux", "Drapeau groupé : 5 s par côté"],
     items: [
       key(g("traction-un-bras-espalier", 5, [2, 5], 150, "Baisse la main d'aide dès que tu tiens 5 reps propres.", "gilet5")),
@@ -272,7 +272,6 @@ const KIT_TEMPLATES: Template[] = ([
       g("traction-supination-espalier", 4, [6, 10], 120, "Descente en 3 secondes, bras tendus en bas.", "gilet5", 5),
       g("nordic-espalier", 4, [4, 8], 120, "Descente en 4 à 5 secondes, hanches tendues.", "gilet5"),
       g("rowing-espalier", 3, [10, 15], 75, "2 secondes de pause, poitrine contre la main.", "gilet5", 5),
-      g("montee-genou-kb", 3, [8, 12], 60, "Genou plus haut que la hanche, 1 seconde en haut, buste droit.", "kb8"),
       g("releve-jambes-espalier", 3, [10, 15], 75, "Jambes tendues, pieds jusqu'au barreau.", "gilet5", 5),
     ],
     cooldown: ["Dos : mains sur un barreau à hauteur de hanche, recule les fesses, 60 s", "Avant-bras : paumes au sol, doigts vers toi, 45 s", "Arrière de la cuisse : talon sur un barreau, dos plat, 60 s par côté"],
@@ -291,7 +290,7 @@ const KIT_TEMPLATES: Template[] = ([
     cooldown: ["Marche et respire par le nez, 3 min", "Pectoraux : main sur un barreau à hauteur d'épaule, 45 s par côté", "Avant de la hanche : un genou sur le tapis, 60 s par côté"],
   },
   {
-    id: "esp-nat-poussee", name: "National poussée", note: "Pompes en équilibre, planche et squat à une jambe, environ 80 min. Qualité maximale sur les deux premiers exercices.",
+    id: "esp-nat-poussee", name: "National poussée", note: "Pompes en équilibre, planche et squat à une jambe, environ 75 min. Qualité maximale sur les deux premiers exercices.",
     warmup: ["Poignets : cercles, puis appui paumes au sol, doigts devant puis vers toi, 2 min", "10 pompes d'omoplates : en planche, bras tendus, serre puis écarte les omoplates", "Équilibre à l'espalier, 2 fois 20 s", "Pompes piquées, pieds sur l'espalier, 5 reps", "Chevilles : genou vers le mur, talon au sol, 10 par côté", "5 squats à une jambe par côté, une main sur l'espalier"],
     items: [
       key(g("hspu-espalier", 5, [3, 6], 150, "Descente en 3 secondes, tapis plié sous la tête. Garde 1 rep en réserve.")),
@@ -301,7 +300,6 @@ const KIT_TEMPLATES: Template[] = ([
       g("pompes-un-bras", 3, [4, 8], 90, "Épaules à la même hauteur. Main sur un barreau si tu tournes.", "gilet5"),
       g("mollets-espalier", 3, [12, 20], 45, "1 seconde en haut, étirement complet en bas.", "kb8-gilet5", 13),
       g("hollow", 3, 45, 45, "Bas du dos collé au tapis, bras derrière la tête."),
-      g("genou-haut-tenu", 2, 25, 30, "Genou plus haut que la hanche, dos plaqué contre l'espalier."),
     ],
     cooldown: ["Poignets : dos des mains au sol, sans forcer, 30 s", "Pectoraux : main sur un barreau à hauteur d'épaule, 45 s par côté", "Mollets : pointe du pied contre le bas de l'espalier, 45 s par côté", "Suspension relâchée, 30 s"],
   },
