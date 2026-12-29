@@ -4,7 +4,7 @@
 
 export type Muscle =
   | "pecs" | "dos" | "trapezes" | "epaules" | "biceps" | "triceps" | "avantbras"
-  | "abdos" | "lombaires" | "fessiers" | "quadriceps" | "ischios" | "adducteurs" | "mollets";
+  | "abdos" | "psoas" | "lombaires" | "fessiers" | "quadriceps" | "ischios" | "adducteurs" | "mollets";
 export type Equipment = "barre" | "halteres" | "machine" | "poulie" | "kettlebell" | "espalier" | "elastique" | "pdc";
 /** charge : kg × reps. pdc : reps au poids du corps, lest possible. temps : secondes tenues. */
 export type LoadKind = "charge" | "pdc" | "temps";
@@ -27,7 +27,7 @@ export type Exercise = {
 
 export const MUSCLES: Record<Muscle, string> = {
   pecs: "Pectoraux", dos: "Dos", trapezes: "Trapèzes", epaules: "Épaules", biceps: "Biceps", triceps: "Triceps",
-  avantbras: "Avant-bras", abdos: "Abdos", lombaires: "Lombaires", fessiers: "Fessiers", quadriceps: "Quadriceps",
+  avantbras: "Avant-bras", abdos: "Abdos", psoas: "Psoas", lombaires: "Lombaires", fessiers: "Fessiers", quadriceps: "Quadriceps",
   ischios: "Ischios", adducteurs: "Adducteurs", mollets: "Mollets",
 };
 /** À quoi sert chaque muscle, en une phrase simple (affiché sous le schéma du corps). */
@@ -40,6 +40,7 @@ export const MUSCLE_ROLE: Record<Muscle, string> = {
   triceps: "tendent le coude, ils travaillent dans toutes les poussées",
   avantbras: "serrent la prise et stabilisent le poignet",
   abdos: "gainent le tronc, protègent le dos et enroulent la colonne",
+  psoas: "lève le genou vers la poitrine et stabilise le bas du dos (principal fléchisseur de la hanche)",
   lombaires: "gardent le dos droit et redressent le buste",
   fessiers: "tendent la hanche (se relever, pousser le bassin vers l'avant)",
   quadriceps: "tendent le genou, moteur principal pour se relever",
@@ -142,7 +143,7 @@ export const EXERCISES: Exercise[] = [
   x("planche", "Gainage planche", ["abdos"], ["epaules", "lombaires"], "pdc", false, ["Appui sur les avant-bras, corps aligné.", "Serre fessiers et abdos, respire normalement."], "temps"),
   x1("planche-cote", "Gainage latéral", ["abdos"], ["fessiers"], "pdc", false, ["Coude sous l'épaule, hanches hautes.", "Fais les deux côtés."], "temps"),
   x("crunch", "Crunch", ["abdos"], [], "pdc", false, ["Enroule le haut du dos, les lombaires restent au sol.", "Expire en montant."], "pdc"),
-  x("releve-jambes", "Relevé de jambes suspendu", ["abdos"], ["avantbras"], "pdc", false, ["Suspendu à la barre, monte les genoux puis le bassin.", "Évite de te balancer."], "pdc"),
+  x("releve-jambes", "Relevé de jambes suspendu", ["abdos"], ["psoas", "avantbras"], "pdc", false, ["Suspendu à la barre, monte les genoux puis le bassin.", "Évite de te balancer."], "pdc"),
   x("crunch-poulie", "Crunch à la poulie", ["abdos"], [], "poulie", false, ["À genoux, corde derrière la tête.", "Enroule la colonne, les hanches ne bougent pas."]),
   x("roulette", "Roulette abdominale", ["abdos"], ["epaules", "lombaires"], "pdc", false, ["À genoux, dos rond au départ.", "Avance tant que le bas du dos ne se creuse pas."], "pdc"),
   x("pallof", "Pallof press", ["abdos"], [], "elastique", false, ["De profil à l'élastique ou à la poulie.", "Tends les bras devant toi sans laisser le buste tourner."]),
@@ -160,7 +161,7 @@ export const EXERCISES: Exercise[] = [
   x("traction-espalier", "Tractions à l'espalier", ["dos"], ["biceps", "avantbras"], "espalier", true, ["Face à l'espalier, mains sur le barreau du haut, talons ramenés vers les fesses pour ne pas cogner les genoux.", "Tire les coudes vers les hanches, puis redescends bras tendus en contrôlant.", "Plus facile : un pied en appui léger sur un barreau. Plus dur : descente en 5 secondes."], "pdc"),
   x1("rowing-espalier", "Rowing à un bras à l'espalier", ["dos"], ["biceps", "trapezes", "avantbras"], "espalier", true, ["Pieds contre le bas de l'espalier, une main sur un barreau à hauteur de poitrine, corps gainé et penché en arrière, bras tendu.", "Tire la poitrine vers le barreau, coude près du corps, sans tourner le buste.", "Plus facile : à deux bras. Plus dur : 3 secondes de pause, poitrine au barreau."], "pdc"),
   x("nordic-espalier", "Nordic curl à l'espalier", ["ischios"], ["fessiers", "mollets"], "espalier", false, ["À genoux sur le tapis plié, dos à l'espalier, talons calés sous le barreau le plus bas.", "Hanches tendues, freine la descente le plus longtemps possible, rattrape-toi sur les mains et repousse le sol pour remonter.", "Plus facile : freine seulement le début de la descente. Si tes pieds ne passent pas sous le barreau, fais des ponts fessiers à une jambe."], "pdc"),
-  x("releve-jambes-espalier", "Relevé de jambes, dos à l'espalier", ["abdos"], ["avantbras"], "espalier", false, ["Suspendu au barreau du haut, dos contre l'espalier.", "Monte les jambes en enroulant le bassin, redescends sans élan.", "Plus facile : genoux pliés. Plus dur : jambes tendues, pieds plus haut que les hanches."], "pdc"),
+  x("releve-jambes-espalier", "Relevé de jambes, dos à l'espalier", ["abdos"], ["psoas", "avantbras"], "espalier", false, ["Suspendu au barreau du haut, dos contre l'espalier.", "Monte les jambes en enroulant le bassin, redescends sans élan.", "Plus facile : genoux pliés. Plus dur : jambes tendues, pieds plus haut que les hanches."], "pdc"),
   x1("mollets-espalier", "Mollets à une jambe sur l'espalier", ["mollets"], [], "espalier", false, ["En chaussures, avant du pied sur le barreau le plus bas, une main sur l'espalier, la kettlebell dans l'autre.", "Descends le talon sous le barreau, monte le plus haut possible et tiens 1 seconde."], "pdc"),
   x("pompes-piquees-espalier", "Pompes piquées, pieds sur l'espalier", ["epaules"], ["triceps", "trapezes"], "espalier", true, ["Mains au sol, pieds sur un barreau à hauteur de genou, hanches hautes, corps en V à l'envers.", "Descends le haut du crâne vers le sol, un peu devant tes mains, puis pousse.", "Plus facile : pieds au sol. Plus dur : un barreau plus haut."], "pdc"),
 
@@ -176,13 +177,18 @@ export const EXERCISES: Exercise[] = [
   x1("epaule-dev-kb", "Épaulé-développé kettlebell à un bras", ["epaules", "fessiers"], ["triceps", "ischios", "abdos", "avantbras"], "kettlebell", true, ["Pars kettlebell entre les jambes, dos plat, et monte-la à l'épaule d'un coup de hanches.", "Garde-la près du corps pour qu'elle ne tape pas l'avant-bras, puis pousse au-dessus de la tête.", "Redescends à l'épaule, puis entre les jambes."]),
 
   // Cardio et force au poids du corps
-  x("mountain-climbers", "Mountain climbers", ["abdos"], ["epaules", "quadriceps"], "pdc", true, ["Position de pompe, épaules au-dessus des mains.", "Ramène un genou puis l'autre vers la poitrine, sans lever les fesses.", "Plus facile : au pas, mains sur un barreau bas ou un banc."], "temps"),
+  x("mountain-climbers", "Mountain climbers", ["abdos"], ["psoas", "epaules", "quadriceps"], "pdc", true, ["Position de pompe, épaules au-dessus des mains.", "Ramène un genou puis l'autre vers la poitrine, sans lever les fesses.", "Plus facile : au pas, mains sur un barreau bas ou un banc."], "temps"),
   x("burpees", "Burpees", ["quadriceps", "pecs"], ["fessiers", "epaules", "triceps", "abdos"], "pdc", true, ["Accroupis-toi, pose les mains, lance les pieds en arrière et descends la poitrine au sol.", "Ramène les pieds sous toi et saute, réception souple.", "Plus facile : recule un pied après l'autre et ne saute pas."], "pdc"),
   x1("pompes-archer", "Pompes archer", ["pecs"], ["triceps", "epaules", "abdos"], "pdc", true, ["Mains très écartées. Descends sur un bras, l'autre reste presque tendu.", "Garde les hanches de face, corps droit.", "Plus facile : genoux au tapis. Plus dur : l'autre main ne touche le sol que du bout des doigts."], "pdc"),
   x1("drapeau-espalier", "Drapeau groupé à l'espalier", ["abdos", "dos"], ["epaules", "avantbras"], "espalier", true, ["De profil, une main haute qui tire, une main basse bras tendu qui pousse.", "Décolle les pieds, genoux contre la poitrine, et tiens sans tourner les épaules.", "Plus facile : un pied en appui sur un barreau. Plus dur : tends une jambe, puis les deux."], "temps"),
   x("equilibre-espalier", "Équilibre sur les mains à l'espalier", ["epaules"], ["triceps", "trapezes", "abdos"], "espalier", true, ["Ventre vers l'espalier, monte les pieds barreau par barreau et rapproche les mains du mur.", "Pousse le sol, côtes rentrées, fessiers serrés. Redescends par les barreaux avant d'être épuisé.", "Plus facile : reste à mi-hauteur, corps en équerre. Plus dur : décolle un pied, puis les deux."], "temps"),
-  x("equerre-espalier", "Équerre suspendue à l'espalier", ["abdos"], ["quadriceps", "avantbras"], "espalier", false, ["Suspendu au barreau du haut, dos contre l'espalier, jambes tendues à l'horizontale.", "Épaules basses, pointes de pieds tendues.", "Plus facile : genoux pliés, ou une jambe à la fois."], "temps"),
-  x("hollow", "Gainage creux (hollow body)", ["abdos"], ["quadriceps"], "pdc", false, ["Sur le dos, bas du dos collé au tapis, épaules et jambes décollées.", "Plus facile : genoux pliés. Plus dur : bras tendus derrière la tête, jambes plus basses."], "temps"),
+  x("equerre-espalier", "Équerre suspendue à l'espalier", ["abdos"], ["psoas", "quadriceps", "avantbras"], "espalier", false, ["Suspendu au barreau du haut, dos contre l'espalier, jambes tendues à l'horizontale.", "Épaules basses, pointes de pieds tendues.", "Plus facile : genoux pliés, ou une jambe à la fois."], "temps"),
+  x("hollow", "Gainage creux (hollow body)", ["abdos"], ["psoas", "quadriceps"], "pdc", false, ["Sur le dos, bas du dos collé au tapis, épaules et jambes décollées.", "Plus facile : genoux pliés. Plus dur : bras tendus derrière la tête, jambes plus basses."], "temps"),
+
+  // Psoas (fléchisseurs de la hanche)
+  x1("montee-genou-kb", "Montée de genou debout, kettlebell au pied", ["psoas"], ["quadriceps", "abdos"], "kettlebell", false, ["De profil à l'espalier, une main sur un barreau. Passe le pied dans la poignée et garde la pointe relevée.", "Monte le genou plus haut que la hanche sans pencher le buste en arrière, tiens 1 seconde, redescends en 3 secondes.", "Plus facile : sans kettlebell. Plus dur : 3 secondes de pause en haut."]),
+  x1("genou-haut-tenu", "Genou haut tenu, dos à l'espalier", ["psoas"], ["abdos", "quadriceps"], "espalier", false, ["Dos plaqué contre l'espalier, monte un genou plus haut que la hanche et tiens.", "Le bas du dos ne bouge pas, la jambe d'appui reste tendue.", "Plus facile : cuisse à l'horizontale. Plus dur : appuie sur le genou avec la main."], "temps"),
+  x("releve-jambes-assis", "Relevés de jambes tendues, assis", ["psoas"], ["quadriceps", "abdos"], "pdc", false, ["Assis sur le tapis, jambes tendues, mains au sol à côté des cuisses.", "Décolle les deux talons sans pencher le buste en arrière, tiens 1 seconde, redescends sans poser.", "Plus facile : une jambe à la fois. Plus dur : avance les mains vers les genoux."], "pdc"),
 
   // Boxe : puissance et rounds
   { ...x("shadow-boxing", "Shadow-boxing", ["epaules"], ["abdos", "mollets"], "pdc", true, ["Mains hautes, menton rentré, ramène chaque poing au visage.", "Déplace-toi après chaque enchaînement, frappe en tournant la hanche et le pied arrière.", "Rien dans les mains : une charge fatigue l'épaule et déforme le geste."], "temps"), fixed: true },
@@ -208,7 +214,7 @@ export const EXERCISES: Exercise[] = [
   // Mobilité (espalier et tapis)
   stretch("suspension-espalier", "Suspension à l'espalier", ["dos", "avantbras"], "espalier", false, ["Mains sur le barreau du haut, bras tendus, relâche les épaules et respire.", "Plus facile : garde la pointe des pieds sur un barreau."]),
   stretch("squat-profond-espalier", "Squat profond tenu à l'espalier", ["adducteurs", "quadriceps"], "espalier", false, ["Face à l'espalier, mains sur un barreau à hauteur de poitrine, descends en squat complet.", "Talons au sol, pousse doucement les genoux vers l'extérieur avec les coudes."]),
-  stretch("etirement-hanche", "Étirement de l'avant de la hanche", ["quadriceps"], "pdc", true, ["Un genou sur le tapis, l'autre pied devant.", "Serre la fesse du côté du genou au sol et avance le bassin, sans cambrer."]),
+  stretch("etirement-hanche", "Étirement de l'avant de la hanche", ["psoas", "quadriceps"], "pdc", true, ["Un genou sur le tapis, l'autre pied devant.", "Serre la fesse du côté du genou au sol et avance le bassin, sans cambrer."]),
   stretch("etirement-ischios-espalier", "Étirement des ischios à l'espalier", ["ischios"], "espalier", true, ["Talon sur un barreau, à la hauteur où tu gardes le dos plat.", "Penche le buste depuis les hanches, genou à peine fléchi."]),
   stretch("etirement-dos-espalier", "Étirement du dos à l'espalier", ["dos"], "espalier", false, ["Mains sur un barreau à hauteur de hanche, recule les pieds.", "Pousse les fesses en arrière et laisse descendre la poitrine entre les bras."]),
   stretch("etirement-pecs-espalier", "Étirement des pectoraux à l'espalier", ["pecs"], "espalier", true, ["De profil, main sur un barreau à hauteur d'épaule, bras tendu vers l'arrière.", "Tourne le buste à l'opposé, sans hausser l'épaule."]),
@@ -258,7 +264,7 @@ const RIR = "Arrête chaque série à 1 ou 2 reps de l'échec.";
 const KIT_TEMPLATES: Template[] = ([
   // Niveau national : figures de force, puissance de frappe et rounds, sur un cycle de 4 semaines.
   {
-    id: "esp-nat-tirage", name: "National tirage", note: "Traction à un bras, drapeau complet et chaîne postérieure, environ 75 min. Qualité maximale sur les deux premiers exercices.",
+    id: "esp-nat-tirage", name: "National tirage", note: "Traction à un bras, drapeau complet et chaîne postérieure, environ 80 min. Qualité maximale sur les deux premiers exercices.",
     warmup: ["Corde à sauter ou sautillements, 3 min", "Suspension bras tendus, 2 fois 20 s", "Tractions d'omoplates, 2 fois 8", "Halo : kettlebell autour de la tête, 6 tours dans chaque sens", "Tractions : 5 au poids du corps, puis 3 avec le gilet, 90 s de repos entre les deux", "Drapeau groupé : 5 s par côté"],
     items: [
       key(g("traction-un-bras-espalier", 5, [2, 5], 150, "Baisse la main d'aide dès que tu tiens 5 reps propres.", "gilet5")),
@@ -266,6 +272,7 @@ const KIT_TEMPLATES: Template[] = ([
       g("traction-supination-espalier", 4, [6, 10], 120, "Descente en 3 secondes, bras tendus en bas.", "gilet5", 5),
       g("nordic-espalier", 4, [4, 8], 120, "Descente en 4 à 5 secondes, hanches tendues.", "gilet5"),
       g("rowing-espalier", 3, [10, 15], 75, "2 secondes de pause, poitrine contre la main.", "gilet5", 5),
+      g("montee-genou-kb", 3, [8, 12], 60, "Genou plus haut que la hanche, 1 seconde en haut, buste droit.", "kb8"),
       g("releve-jambes-espalier", 3, [10, 15], 75, "Jambes tendues, pieds jusqu'au barreau.", "gilet5", 5),
     ],
     cooldown: ["Dos : mains sur un barreau à hauteur de hanche, recule les fesses, 60 s", "Avant-bras : paumes au sol, doigts vers toi, 45 s", "Arrière de la cuisse : talon sur un barreau, dos plat, 60 s par côté"],
@@ -284,7 +291,7 @@ const KIT_TEMPLATES: Template[] = ([
     cooldown: ["Marche et respire par le nez, 3 min", "Pectoraux : main sur un barreau à hauteur d'épaule, 45 s par côté", "Avant de la hanche : un genou sur le tapis, 60 s par côté"],
   },
   {
-    id: "esp-nat-poussee", name: "National poussée", note: "Pompes en équilibre, planche et squat à une jambe, environ 75 min. Qualité maximale sur les deux premiers exercices.",
+    id: "esp-nat-poussee", name: "National poussée", note: "Pompes en équilibre, planche et squat à une jambe, environ 80 min. Qualité maximale sur les deux premiers exercices.",
     warmup: ["Poignets : cercles, puis appui paumes au sol, doigts devant puis vers toi, 2 min", "10 pompes d'omoplates : en planche, bras tendus, serre puis écarte les omoplates", "Équilibre à l'espalier, 2 fois 20 s", "Pompes piquées, pieds sur l'espalier, 5 reps", "Chevilles : genou vers le mur, talon au sol, 10 par côté", "5 squats à une jambe par côté, une main sur l'espalier"],
     items: [
       key(g("hspu-espalier", 5, [3, 6], 150, "Descente en 3 secondes, tapis plié sous la tête. Garde 1 rep en réserve.")),
@@ -294,6 +301,7 @@ const KIT_TEMPLATES: Template[] = ([
       g("pompes-un-bras", 3, [4, 8], 90, "Épaules à la même hauteur. Main sur un barreau si tu tournes.", "gilet5"),
       g("mollets-espalier", 3, [12, 20], 45, "1 seconde en haut, étirement complet en bas.", "kb8-gilet5", 13),
       g("hollow", 3, 45, 45, "Bas du dos collé au tapis, bras derrière la tête."),
+      g("genou-haut-tenu", 2, 25, 30, "Genou plus haut que la hanche, dos plaqué contre l'espalier."),
     ],
     cooldown: ["Poignets : dos des mains au sol, sans forcer, 30 s", "Pectoraux : main sur un barreau à hauteur d'épaule, 45 s par côté", "Mollets : pointe du pied contre le bas de l'espalier, 45 s par côté", "Suspension relâchée, 30 s"],
   },
@@ -311,11 +319,12 @@ const KIT_TEMPLATES: Template[] = ([
     cooldown: ["Marche et respire par le nez, 3 min", "Posture de l'enfant, bras loin devant, 1 min", "Allongé, jambes en appui sur l'espalier, respiration lente, 3 min"],
   },
   {
-    id: "esp-nat-technique", name: "National technique", note: "5e séance, légère : équilibre, équerre, omoplates et souplesse, environ 45 min. Tu dois finir plus frais qu'au début.",
+    id: "esp-nat-technique", name: "National technique", note: "5e séance, légère : équilibre, équerre, omoplates et souplesse, environ 50 min. Tu dois finir plus frais qu'au début.",
     warmup: ["Poignets : cercles, puis appui paumes au sol, 2 min", "Chat-vache sur le tapis, 10 fois", "10 pompes d'omoplates : en planche, bras tendus, serre puis écarte les omoplates"],
     items: [
       g("equilibre-espalier", 6, 30, 60, "Décolle les deux pieds quand c'est stable."),
       g("equerre-espalier", 4, 20, 60, "Jambes tendues, épaules basses."),
+      g("releve-jambes-assis", 3, [8, 12], 60, "Buste droit, arrête-toi 3 reps avant l'échec."),
       g("traction-scapulaire", 3, [8, 12], 60, "2 secondes en haut, coudes tendus."),
       g("squat-profond-espalier", 2, 60, 15, "Talons au sol."),
       g("etirement-hanche", 2, 60, 15, "Fesse serrée, sans cambrer."),
