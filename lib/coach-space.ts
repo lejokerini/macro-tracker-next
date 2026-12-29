@@ -64,15 +64,18 @@ export function clientOverview(doc: Doc, nutritionDays: SummaryDay[], now: numbe
   };
 }
 
+/** Échauffement envoyé en texte : une ancienne version de l'appli ne sait afficher que ça. */
+const warmupText = (v: Template["warmup"]): string[] =>
+  (Array.isArray(v) ? v : []).flatMap(l => (typeof l === "string" ? [l] : l && EXERCISE_BY_ID[l.exId] ? [`${EXERCISE_BY_ID[l.exId].name} : ${l.dose}`] : []));
 /** Lignes d'échauffement ou de retour au calme : texte court seulement. */
-const lines = (v: unknown): string[] => (Array.isArray(v) ? v.filter((l): l is string => typeof l === "string").slice(0, 10).map(l => l.slice(0, 200)) : []);
+const lines = (v: unknown): string[] => (Array.isArray(v) ? v.filter((l): l is string => typeof l === "string").slice(0, 12).map(l => l.slice(0, 200)) : []);
 
 /** Ajoute (ou remplace) une séance envoyée par le coach dans les données du client. */
 export function withCoachTemplate(muscu: Partial<MuscuData> | undefined, tpl: Template, coachName: string, id: string, at: number): MuscuData {
   const clean: Template = {
     id, at, name: tpl.name.slice(0, 80), from: coachName.slice(0, 60), note: tpl.note?.slice(0, 300),
     ...(tpl.circuit ? { circuit: clamp(tpl.circuit, 15, 600) } : {}),
-    ...(lines(tpl.warmup).length ? { warmup: lines(tpl.warmup) } : {}),
+    ...(lines(warmupText(tpl.warmup)).length ? { warmup: lines(warmupText(tpl.warmup)) } : {}),
     ...(lines(tpl.cooldown).length ? { cooldown: lines(tpl.cooldown) } : {}),
     items: tpl.items.filter(i => EXERCISE_BY_ID[i.exId]).slice(0, 20).map(i => ({
       exId: i.exId, sets: clamp(i.sets, 1, 10), reps: clamp(i.reps, 1, 300), rest: clamp(i.rest, 15, 600),

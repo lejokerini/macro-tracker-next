@@ -173,6 +173,7 @@ export const EXERCISES: Exercise[] = [
   x1("sdt-une-jambe-kb", "Soulevé de terre roumain à une jambe", ["ischios", "fessiers"], ["lombaires", "avantbras"], "kettlebell", true, ["Kettlebell dans la main opposée à la jambe d'appui, l'autre main effleure l'espalier pour l'équilibre.", "Recule les fesses, dos plat, bassin face au sol, jusqu'à sentir l'étirement derrière la cuisse.", "Plus facile : pointe du pied arrière posée au sol. Plus dur : sans toucher l'espalier."]),
   x1("swing-un-bras", "Kettlebell swing à un bras", ["fessiers", "ischios"], ["lombaires", "abdos", "avantbras"], "kettlebell", true, ["Mouvement de hanches, pas un squat : projette le bassin vers l'avant, le bras ne fait que tenir.", "Garde les épaules de face, la kettlebell monte à hauteur de poitrine.", "Plus dur : hanches plus explosives, repos plus court."]),
   x1("releve-turc", "Relevé turc (Turkish get-up)", ["abdos", "epaules"], ["fessiers", "quadriceps", "triceps"], "kettlebell", true, ["Allongé sur le tapis, bras tendu vers le plafond, yeux sur la kettlebell.", "Passe sur le coude, sur la main, monte le bassin, glisse la jambe dessous, genou au sol, puis debout. Redescends par le même chemin.", "Plus facile : sans kettlebell, poing fermé, le temps d'apprendre les étapes."]),
+  x("sdt-jambes-tendues-kb", "Soulevé de terre jambes presque tendues, kettlebell", ["ischios"], ["fessiers", "lombaires"], "kettlebell", true, ["Kettlebell à deux mains, genoux à peine pliés. Recule les hanches et descends-la le long des jambes, dos plat.", "Arrête-toi dès que le bas du dos veut s'arrondir, tiens 2 secondes, puis remonte en serrant les fessiers.", "Plus facile : sans kettlebell, mains qui glissent sur les cuisses."]),
   x1("fente-arriere-kb", "Fentes arrière kettlebell", ["quadriceps", "fessiers"], ["ischios", "adducteurs"], "kettlebell", true, ["Kettlebell contre la poitrine, grand pas en arrière, genou qui frôle le tapis.", "Remonte en poussant dans le talon avant, buste droit.", "Plus facile : sans charge. Plus dur : enchaîne sans reposer le pied arrière."]),
   x1("epaule-dev-kb", "Épaulé-développé kettlebell à un bras", ["epaules", "fessiers"], ["triceps", "ischios", "abdos", "avantbras"], "kettlebell", true, ["Pars kettlebell entre les jambes, dos plat, et monte-la à l'épaule d'un coup de hanches.", "Garde-la près du corps pour qu'elle ne tape pas l'avant-bras, puis pousse au-dessus de la tête.", "Redescends à l'épaule, puis entre les jambes."]),
 
@@ -216,6 +217,9 @@ export const EXERCISES: Exercise[] = [
   stretch("squat-profond-espalier", "Squat profond tenu à l'espalier", ["adducteurs", "quadriceps"], "espalier", false, ["Face à l'espalier, mains sur un barreau à hauteur de poitrine, descends en squat complet.", "Talons au sol, pousse doucement les genoux vers l'extérieur avec les coudes."]),
   stretch("etirement-hanche", "Étirement de l'avant de la hanche", ["psoas", "quadriceps"], "pdc", true, ["Un genou sur le tapis, l'autre pied devant.", "Serre la fesse du côté du genou au sol et avance le bassin, sans cambrer."]),
   stretch("etirement-ischios-espalier", "Étirement des ischios à l'espalier", ["ischios"], "espalier", true, ["Talon sur un barreau, à la hauteur où tu gardes le dos plat.", "Penche le buste depuis les hanches, genou à peine fléchi."]),
+  { ...x1("balancier-jambe", "Balancers de jambe avant-arrière", ["ischios"], ["psoas", "fessiers"], "espalier", false, ["De profil à l'espalier, une main sur un barreau, jambe d'appui presque tendue.", "Balance l'autre jambe tendue devant puis derrière, sans bouger le buste, un peu plus haut à chaque passage.", "Plus facile : genou un peu plié, amplitude réduite."], "pdc"), fixed: true },
+  { ...x1("contracte-relache-ischios", "Contracté-relâché des ischios au barreau", ["ischios"], ["fessiers"], "espalier", false, ["Talon sur un barreau, dos plat. Pousse le talon vers le bas 5 secondes, sans bouger.", "Relâche, souffle et avance le buste de quelques centimètres pendant 5 secondes. Le tout compte pour une rep.", "Plus facile : barreau plus bas, genou un peu plié."], "pdc"), fixed: true },
+  { ...x("pince-assise-dynamique", "Pince assise dynamique", ["ischios"], ["psoas", "lombaires"], "pdc", false, ["Assis jambes tendues, bascule le bassin vers l'avant et avance la poitrine vers les pieds.", "Reste 1 seconde en bas, remonte, et va un peu plus loin à chaque rep.", "Plus facile : assis sur un coussin, genoux un peu pliés."], "pdc"), fixed: true },
   stretch("etirement-dos-espalier", "Étirement du dos à l'espalier", ["dos"], "espalier", false, ["Mains sur un barreau à hauteur de hanche, recule les pieds.", "Pousse les fesses en arrière et laisse descendre la poitrine entre les bras."]),
   stretch("etirement-pecs-espalier", "Étirement des pectoraux à l'espalier", ["pecs"], "espalier", true, ["De profil, main sur un barreau à hauteur d'épaule, bras tendu vers l'arrière.", "Tourne le buste à l'opposé, sans hausser l'épaule."]),
 ];
@@ -241,12 +245,14 @@ export const gearLoads = (id?: string): Load[] | undefined => (id && Object.hasO
  * key : mouvement principal, celui qui gagne des séries dans un programme par cycles.
  */
 export type TemplateItem = { exId: string; sets: number; reps: number; repsMax?: number; rest: number; gear?: GearId; start?: number; note?: string; key?: boolean };
+/** Ligne d'échauffement : texte simple, ou exercice de la bibliothèque affiché avec ses images. */
+export type WarmupStep = string | { exId: string; dose: string; note: string };
 /**
  * from : nom du coach quand la séance a été envoyée depuis l'espace coach ; at : date de la dernière version.
  * circuit : on enchaîne une série de chaque exercice, la valeur est le repos en secondes à la fin du tour.
  * group : rubrique d'affichage (séances pour un matériel précis).
  */
-export type Template = { id: string; name: string; note?: string; from?: string; at?: number; warmup?: string[]; cooldown?: string[]; circuit?: number; group?: string; items: TemplateItem[] };
+export type Template = { id: string; name: string; note?: string; from?: string; at?: number; warmup?: WarmupStep[]; cooldown?: string[]; circuit?: number; group?: string; items: TemplateItem[] };
 
 const t = (exId: string, sets: number, reps: number | [number, number], rest = 90): TemplateItem =>
   Array.isArray(reps) ? { exId, sets, reps: reps[0], repsMax: reps[1], rest } : { exId, sets, reps, rest };
@@ -261,11 +267,23 @@ export const KIT_GROUP = "Kettlebell, gilet et espalier";
 export const KIT_NOTE = "Avec une kettlebell de 8 kg, un gilet de 5 kg, un espalier et un tapis. Vérifie que l'espalier est bien fixé au mur et qu'il supporte ton poids plus le gilet.";
 const RIR = "Arrête chaque série à 1 ou 2 reps de l'échec.";
 
+/**
+ * Mobilité des ischios et compression pour les fermetures à l'espalier, environ 6 min. Tout est
+ * dynamique ou très court : les longues tenues restent en fin de séance, pour ne pas perdre de force.
+ */
+const HAMSTRING_WARMUP: WarmupStep[] = [
+  { exId: "balancier-jambe", dose: "12 par jambe", note: "Commence bas, monte un peu à chaque passage." },
+  { exId: "sdt-jambes-tendues-kb", dose: "8 reps, 8 kg", note: "Descente en 4 secondes, 2 secondes en bas." },
+  { exId: "contracte-relache-ischios", dose: "3 par jambe", note: "Pousse 5 secondes, puis gagne un peu pendant 5 secondes." },
+  { exId: "pince-assise-dynamique", dose: "8 reps", note: "1 seconde en bas, sans forcer." },
+  { exId: "releve-jambes-assis", dose: "2 fois 6, 20 s de repos", note: "Tiens 2 secondes en haut. Reste loin de l'échec." },
+];
+
 const KIT_TEMPLATES: Template[] = ([
   // Niveau national : figures de force, puissance de frappe et rounds, sur un cycle de 4 semaines.
   {
-    id: "esp-nat-tirage", name: "National tirage", note: "Traction à un bras, drapeau complet et chaîne postérieure, environ 75 min. Qualité maximale sur les deux premiers exercices.",
-    warmup: ["Corde à sauter ou sautillements, 3 min", "Suspension bras tendus, 2 fois 20 s", "Tractions d'omoplates, 2 fois 8", "Halo : kettlebell autour de la tête, 6 tours dans chaque sens", "Tractions : 5 au poids du corps, puis 3 avec le gilet, 90 s de repos entre les deux", "Drapeau groupé : 5 s par côté"],
+    id: "esp-nat-tirage", name: "National tirage", note: "Traction à un bras, drapeau complet et chaîne postérieure, environ 80 min. Qualité maximale sur les deux premiers exercices.",
+    warmup: ["Corde à sauter ou sautillements, 3 min", ...HAMSTRING_WARMUP, "Suspension bras tendus, 2 fois 20 s", "Tractions d'omoplates, 2 fois 8", "Halo : kettlebell autour de la tête, 6 tours dans chaque sens", "Tractions : 5 au poids du corps, puis 3 avec le gilet, 90 s de repos entre les deux", "Drapeau groupé : 5 s par côté"],
     items: [
       key(g("traction-un-bras-espalier", 5, [2, 5], 150, "Baisse la main d'aide dès que tu tiens 5 reps propres.", "gilet5")),
       key(g("drapeau-complet-espalier", 4, 8, 90, "Jambes écartées si tu ne tiens pas 3 secondes. Même durée des deux côtés.")),
@@ -277,8 +295,8 @@ const KIT_TEMPLATES: Template[] = ([
     cooldown: ["Dos : mains sur un barreau à hauteur de hanche, recule les fesses, 60 s", "Avant-bras : paumes au sol, doigts vers toi, 45 s", "Arrière de la cuisse : talon sur un barreau, dos plat, 60 s par côté"],
   },
   {
-    id: "esp-nat-puissance", name: "National puissance", note: "Puissance des jambes et de la frappe, puis 6 rounds, environ 80 min. Chaque rep à fond : arrête la série dès que la vitesse baisse.",
-    warmup: ["Corde à sauter ou sautillements, 3 min", "Cercles de bras, de hanches et de chevilles, 1 min", "Cou : pousse la tête contre ta main, 10 s dans chaque direction, sans forcer", "10 squats, 6 fentes arrière par jambe, 10 pompes", "3 squats sautés faciles, puis 3 plus hauts", "1 round de shadow léger, 2 min"],
+    id: "esp-nat-puissance", name: "National puissance", note: "Puissance des jambes et de la frappe, puis 6 rounds, environ 85 min. Chaque rep à fond : arrête la série dès que la vitesse baisse.",
+    warmup: ["Corde à sauter ou sautillements, 3 min", ...HAMSTRING_WARMUP, "Cercles de bras, de hanches et de chevilles, 1 min", "Cou : pousse la tête contre ta main, 10 s dans chaque direction, sans forcer", "10 squats, 6 fentes arrière par jambe, 10 pompes", "3 squats sautés faciles, puis 3 plus hauts", "1 round de shadow léger, 2 min"],
     items: [
       key(g("squat-saute", 5, [3, 5], 120, "Hauteur maximale, replace-toi entre deux reps.", "gilet5")),
       g("poussee-iso-garde", 4, 6, 60, "À fond 6 secondes, la force part du pied arrière. Alterne les deux gardes."),
@@ -290,8 +308,8 @@ const KIT_TEMPLATES: Template[] = ([
     cooldown: ["Marche et respire par le nez, 3 min", "Pectoraux : main sur un barreau à hauteur d'épaule, 45 s par côté", "Avant de la hanche : un genou sur le tapis, 60 s par côté"],
   },
   {
-    id: "esp-nat-poussee", name: "National poussée", note: "Pompes en équilibre, planche et squat à une jambe, environ 75 min. Qualité maximale sur les deux premiers exercices.",
-    warmup: ["Poignets : cercles, puis appui paumes au sol, doigts devant puis vers toi, 2 min", "10 pompes d'omoplates : en planche, bras tendus, serre puis écarte les omoplates", "Équilibre à l'espalier, 2 fois 20 s", "Pompes piquées, pieds sur l'espalier, 5 reps", "Chevilles : genou vers le mur, talon au sol, 10 par côté", "5 squats à une jambe par côté, une main sur l'espalier"],
+    id: "esp-nat-poussee", name: "National poussée", note: "Pompes en équilibre, planche et squat à une jambe, environ 80 min. Qualité maximale sur les deux premiers exercices.",
+    warmup: ["Corde à sauter ou sautillements, 2 min", ...HAMSTRING_WARMUP, "Poignets : cercles, puis appui paumes au sol, doigts devant puis vers toi, 2 min", "10 pompes d'omoplates : en planche, bras tendus, serre puis écarte les omoplates", "Équilibre à l'espalier, 2 fois 20 s", "Pompes piquées, pieds sur l'espalier, 5 reps", "Chevilles : genou vers le mur, talon au sol, 10 par côté", "5 squats à une jambe par côté, une main sur l'espalier"],
     items: [
       key(g("hspu-espalier", 5, [3, 6], 150, "Descente en 3 secondes, tapis plié sous la tête. Garde 1 rep en réserve.")),
       key(g("planche-groupee", 5, 10, 90, "Bras tendus, dos rond. Arrête dès que les hanches descendent.")),
@@ -304,8 +322,8 @@ const KIT_TEMPLATES: Template[] = ([
     cooldown: ["Poignets : dos des mains au sol, sans forcer, 30 s", "Pectoraux : main sur un barreau à hauteur d'épaule, 45 s par côté", "Mollets : pointe du pied contre le bas de l'espalier, 45 s par côté", "Suspension relâchée, 30 s"],
   },
   {
-    id: "esp-nat-rounds", name: "National rounds", note: "5 rounds puis un travail au rythme de combat, environ 70 min. Vise 9 sur 10 d'effort dans le dernier round.",
-    warmup: ["Corde à sauter ou sautillements, 4 min", "Cercles de bras, de hanches et de chevilles, 1 min", "Cou : pousse la tête contre ta main, 10 s dans chaque direction, sans forcer", "6 fentes arrière par jambe, en tournant le buste", "1 round de shadow léger, 2 min"],
+    id: "esp-nat-rounds", name: "National rounds", note: "5 rounds puis un travail au rythme de combat, environ 75 min. Vise 9 sur 10 d'effort dans le dernier round.",
+    warmup: ["Corde à sauter ou sautillements, 4 min", ...HAMSTRING_WARMUP, "Cercles de bras, de hanches et de chevilles, 1 min", "Cou : pousse la tête contre ta main, 10 s dans chaque direction, sans forcer", "6 fentes arrière par jambe, en tournant le buste", "1 round de shadow léger, 2 min"],
     items: [
       key(g("shadow-boxing", 5, 180, 60, "Rounds 1 et 2 techniques, 3 et 4 au rythme de combat, 5 avec 10 s à fond toutes les 30 s.")),
       g("swing-un-bras", 4, [20, 30], 30, "Hanches explosives, souffle sec en haut.", "kb8"),
@@ -317,8 +335,8 @@ const KIT_TEMPLATES: Template[] = ([
     cooldown: ["Marche et respire par le nez, 3 min", "Posture de l'enfant, bras loin devant, 1 min", "Allongé, jambes en appui sur l'espalier, respiration lente, 3 min"],
   },
   {
-    id: "esp-nat-technique", name: "National technique", note: "5e séance, légère : équilibre, équerre, omoplates et souplesse, environ 50 min. Tu dois finir plus frais qu'au début.",
-    warmup: ["Poignets : cercles, puis appui paumes au sol, 2 min", "Chat-vache sur le tapis, 10 fois", "10 pompes d'omoplates : en planche, bras tendus, serre puis écarte les omoplates"],
+    id: "esp-nat-technique", name: "National technique", note: "5e séance, légère : équilibre, équerre, omoplates et souplesse, environ 60 min. Tu dois finir plus frais qu'au début.",
+    warmup: ["Corde à sauter ou sautillements, 2 min", ...HAMSTRING_WARMUP, "Poignets : cercles, puis appui paumes au sol, 2 min", "Chat-vache sur le tapis, 10 fois", "10 pompes d'omoplates : en planche, bras tendus, serre puis écarte les omoplates"],
     items: [
       g("equilibre-espalier", 6, 30, 60, "Décolle les deux pieds quand c'est stable."),
       g("equerre-espalier", 4, 20, 60, "Jambes tendues, épaules basses."),
@@ -546,7 +564,7 @@ export const BUILTIN_PROGRAMS: Program[] = [
   { id: "p-hb", name: "Haut / Bas", perWeek: "4 séances par semaine", note: "Par exemple lundi, mardi, jeudi, vendredi.", templateIds: ["haut", "bas"] },
   { id: "p-ppl", name: "Push Pull Jambes", perWeek: "3 à 6 séances par semaine", note: "Une fois ou deux le cycle par semaine.", templateIds: ["push", "pull", "legs"] },
   { id: "p-maison", name: "À la maison", perWeek: "3 séances par semaine", templateIds: ["maison"] },
-  { id: "p-esp-national", group: KIT_GROUP, name: "Calisthénie et boxe, niveau national", perWeek: "4 à 5 séances par semaine", note: "Séances de 70 à 80 min, sur un cycle de 4 semaines. Par exemple lundi, mardi, jeudi, vendredi, et samedi pour la 5e, légère. Pour commencer, il te faut 10 tractions strictes avec le gilet, 30 s d'équilibre à l'espalier et 5 squats à une jambe par côté. Sinon, fais d'abord « Calisthénie et boxe » 4 à 6 semaines. En club, tes entraînements de boxe remplacent National puissance et National rounds.", templateIds: ["esp-nat-tirage", "esp-nat-puissance", "esp-nat-poussee", "esp-nat-rounds", "esp-nat-technique"], cycle: NATIONAL_CYCLE },
+  { id: "p-esp-national", group: KIT_GROUP, name: "Calisthénie et boxe, niveau national", perWeek: "4 à 5 séances par semaine", note: "Séances de 75 à 85 min, sur un cycle de 4 semaines. Par exemple lundi, mardi, jeudi, vendredi, et samedi pour la 5e, légère. Pour commencer, il te faut 10 tractions strictes avec le gilet, 30 s d'équilibre à l'espalier et 5 squats à une jambe par côté. Sinon, fais d'abord « Calisthénie et boxe » 4 à 6 semaines. En club, tes entraînements de boxe remplacent National puissance et National rounds.", templateIds: ["esp-nat-tirage", "esp-nat-puissance", "esp-nat-poussee", "esp-nat-rounds", "esp-nat-technique"], cycle: NATIONAL_CYCLE },
   { id: "p-esp-cali-boxe", group: KIT_GROUP, name: "Calisthénie et boxe", perWeek: "4 à 5 séances par semaine", note: "Un physique sec, fort et explosif : force au poids du corps, puissance et rounds. Par exemple lundi, mardi, jeudi, vendredi, et samedi pour la 5e, plus légère. À 4 séances, l'appli reprend là où tu t'es arrêté. Si tu boxes déjà en club, tes entraînements remplacent les séances Boxe. Côté nutrition, choisis « Prépa physique sports de combat » dans ton profil.", templateIds: ["esp-cali-tirage", "esp-boxe-puissance", "esp-cali-poussee", "esp-boxe-rounds", "esp-cali-technique"] },
   { id: "p-esp-muscle", group: KIT_GROUP, name: "Prendre du muscle", perWeek: "3 séances par semaine", note: "Un jour sur deux, environ 55 min. À associer à une prise de masse côté nutrition.", templateIds: ["esp-muscle-a", "esp-muscle-b", "esp-muscle-c"] },
   { id: "p-esp-seche", group: KIT_GROUP, name: "Sécher et gagner en cardio", perWeek: "3 à 4 séances par semaine", note: "Circuits de 40 min en alternant A et B. Le déficit de calories fait la perte de gras, les circuits aident à garder le muscle.", templateIds: ["esp-seche-a", "esp-seche-b"] },
