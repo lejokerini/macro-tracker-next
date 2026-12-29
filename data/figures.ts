@@ -200,6 +200,20 @@ export const FIGURES: Record<string, Figure> = {
     F({ hip: [0, 12], t: 126, h: -16, an: { to: [12, 48] }, af: { to: [14, 44] }, ln: { to: [44, 20], f: 25 } }, "Puis de l'autre côté, les épaules tournent", kb([16, 46], -50, true), arrow([-50, 84], [-34, 94], [-14, 92])),
   ] },
 
+  // Psoas
+  "montee-genou-kb": { view: "side", ladder: 6, frames: [
+    F({ ...stand, an: { to: [34, 104] }, af: { to: [-10, 80] }, ln: { to: [12, 24], f: 8 }, lf: { to: [0, 5] } }, "Pied dans la poignée", kb([22, 27])),
+    F({ ...stand, an: { to: [34, 114] }, af: { to: [-10, 80] }, ln: { to: [40, 60], f: 12 }, lf: { to: [0, 5] } }, "Genou plus haut que la hanche", kb([50, 64]), arrow([82, 40], [82, 84])),
+  ] },
+  "genou-haut-tenu": { view: "side", wall: WALL, frames: [
+    F({ hip: [24, 86], t: 90, an: { to: [10, 90] }, ln: { to: [66, 46], f: 0 }, lf: { to: [26, 5] } }, "Plus facile : cuisse à l'horizontale"),
+    F({ hip: [24, 86], t: 90, an: { to: [10, 90] }, ln: { to: [64, 61], f: 8 }, lf: { to: [26, 5] } }, "Genou plus haut que la hanche, tiens", arrow([94, 64], [94, 104])),
+  ] },
+  "releve-jambes-assis": { view: "side", mat: [-40, 112], frames: [
+    F({ hip: [0, 12], t: 84, an: { to: [21, 7] }, ln: straight([0, 12], -3, 60) }, "Mains à côté des cuisses"),
+    F({ hip: [0, 12], t: 84, an: { to: [21, 7] }, ln: straight([0, 12], 14, 35) }, "Talons décollés, buste droit", arrow([108, 10], [108, 40])),
+  ] },
+
   // Sol, cardio et boxe
   "planche-cote": { view: "front", mat: [-20, 168], frames: [
     F({ hip: [73, 38], t: 160, an: { to: [71, 53], b: 1 }, af: { to: [23, 7], s: 0.55 }, ln: { to: [152, 18], f: 0 }, lf: { to: [150, 8], f: 0 } }, "Coude sous l'épaule, bassin haut"),

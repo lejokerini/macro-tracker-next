@@ -254,7 +254,7 @@ L'ancienne page Prep Semaine fait maintenant partie de Macrolens, à l'adresse `
 
 Onglet « Muscu » : noter ses séances de musculation, écrit pour Macrolens (aucun code ni image repris d'une autre appli).
 
-- 119 exercices avec muscles principaux et secondaires, matériel et 2 ou 3 consignes clés, plus les exercices qu'on crée soi-même (`data/exercises.ts`). 8 modèles de séance de départ (full body, haut/bas, push/pull/jambes, maison), plus 18 séances « Kettlebell, gilet et espalier ».
+- 122 exercices avec muscles principaux et secondaires, matériel et 2 ou 3 consignes clés, plus les exercices qu'on crée soi-même (`data/exercises.ts`). 8 modèles de séance de départ (full body, haut/bas, push/pull/jambes, maison), plus 18 séances « Kettlebell, gilet et espalier ».
 - Séance en cours : séries avec charge et répétitions (ou durée pour le gainage, lest pour les exercices au poids du corps), séries d'échauffement, charges de la dernière fois reprises automatiquement, minuteur de repos qui sonne et vibre, écran maintenu allumé.
 - Historique : séances, records (1RM estimé avec la formule d'Epley, charge max, reps), séries par semaine et par muscle, sauvegarde JSON à télécharger ou importer.
 - Logique : `lib/workout.ts`, testée dans `lib/workout.test.ts`. Les données restent sur le téléphone (clés `muscu-*`).
