@@ -65,7 +65,7 @@ function fixedLoadTarget(last: SetEntry[] | undefined, prev: SetEntry[] | undefi
  */
 export function suggestTarget(history: Workout[], ex: Exercise, item: Pick<TemplateItem, "reps" | "repsMax" | "sets" | "gear" | "start"> | null, inc: number, before = Infinity): Target {
   const [last, prev] = recentSessions(history, ex.id, before, 2);
-  if (ex.fixed) return { kg: 0, reps: item?.reps ?? last?.[0].reps ?? 30, kind: "same", text: "Durée fixe : soigne la qualité, pas la durée." };
+  if (ex.fixed) return { kg: 0, reps: item?.reps ?? last?.[0].reps ?? 30, kind: "same", text: ex.kind === "temps" ? "Durée fixe : soigne la qualité, pas la durée." : "Mobilité : soigne l'amplitude, pas le nombre." };
   const loads = gearLoads(item?.gear);
   if (item && loads) return fixedLoadTarget(last, prev, item, loads);
   const low = item?.reps ?? (last ? Math.min(...last.map(s => s.reps)) : ex.kind === "temps" ? 30 : 10);

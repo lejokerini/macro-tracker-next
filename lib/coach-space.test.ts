@@ -37,6 +37,14 @@ test("vue d'ensemble d'un client", () => {
   assert.equal(clientOverview({}, [], NOW).name, "");
 });
 
+test("échauffement avec images : envoyé au client en texte, sans rien perdre", () => {
+  const tpl = BUILTIN_TEMPLATES.find(t => t.id === "esp-nat-tirage")!;
+  const sent = withCoachTemplate(undefined, tpl, "lilian", "c", 1).templates[0].warmup!;
+  assert.equal(sent.length, tpl.warmup!.length);
+  assert.ok(sent.every(l => typeof l === "string"));
+  assert.equal(sent[1], "Balancers de jambe avant-arrière : 12 par jambe");
+});
+
 test("séance envoyée par le coach : circuit, matériel et échauffement conservés", () => {
   const tpl = BUILTIN_TEMPLATES.find(t => t.id === "esp-seche-a")!;
   const t = withCoachTemplate(undefined, { ...tpl, items: [...tpl.items, { exId: "pompes", sets: 3, reps: 8, rest: 60, gear: "toString" as never }] }, "lilian", "coach-2", 1).templates[0];

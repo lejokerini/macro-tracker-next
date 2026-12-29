@@ -6,7 +6,7 @@ import { FIGURES } from "../data/figures.ts";
 import { BODY, drawFigure, reach } from "./figure.ts";
 import { drawFeet, drawHands } from "./placement.ts";
 
-const kit = [...new Set(BUILTIN_TEMPLATES.filter(t => t.group === KIT_GROUP).flatMap(t => t.items.map(i => i.exId)))];
+const kit = [...new Set(BUILTIN_TEMPLATES.filter(t => t.group === KIT_GROUP).flatMap(t => [...t.items.map(i => i.exId), ...(t.warmup ?? []).flatMap(l => (typeof l === "string" ? [] : [l.exId]))]))];
 
 test("chaque exercice des séances à l'espalier a ses images et son placement", () => {
   for (const id of kit) {

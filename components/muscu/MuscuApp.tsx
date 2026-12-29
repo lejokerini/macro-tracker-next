@@ -422,7 +422,10 @@ function Live({ w, tpl, now, history, byId, setW, onCheck, onTimer, onPick, onOp
         <button type="button" className={cx(styles.btn, styles.primary)} onClick={onFinish}>Terminer</button>
         <button type="button" className={cx(styles.btn, styles.small, styles.danger)} onClick={onCancel}>Abandonner</button>
       </div>
-      {tpl?.warmup && <details className={styles.steps} open={s.sets === 0}><summary>Échauffement</summary><ul className={styles.cues}>{tpl.warmup.map((l, k) => <li key={k}>{l}</li>)}</ul></details>}
+      {tpl?.warmup && <details className={styles.steps} open={s.sets === 0}><summary>Échauffement</summary><ul className={styles.cues}>{tpl.warmup.map((l, k) => <li key={k}>{typeof l === "string" ? l : <>
+        <strong>{byId(l.exId)?.name} : {l.dose}.</strong> {l.note}
+        <ExerciseBrief id={l.exId} name={byId(l.exId)?.name ?? ""} onOpen={onOpen} />
+      </>}</li>)}</ul></details>}
       {w.phase && <p className={styles.tip} style={{ margin: 0 }}>{w.phase}</p>}
       {!!w.circuit && <p className={styles.tip} style={{ margin: 0 }}>Circuit : fais une série de chaque exercice, puis {formatDuration(w.circuit)} de repos à la fin du tour. L'appli te mène à l'exercice suivant.</p>}
       {w.items.length === 0 && <div className={styles.empty}>Séance vide. Ajoute ton premier exercice.</div>}

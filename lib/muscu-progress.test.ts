@@ -123,6 +123,17 @@ test("cycle de 4 semaines : un tour de séances = une semaine, la récupération
   assert.equal(cyclePosition(p, four, start, "fb-a"), null, "séance hors programme");
 });
 
+test("niveau national : mobilité des ischios à chaque échauffement, une fois les muscles chauds", () => {
+  const p = BUILTIN_PROGRAMS.find(x => x.id === "p-esp-national")!;
+  for (const id of p.templateIds) {
+    const w = BUILTIN_TEMPLATES.find(t => t.id === id)!.warmup!;
+    assert.match(String(w[0]), /^Corde à sauter/, id);
+    const moves = w.flatMap(l => (typeof l === "string" ? [] : [l.exId]));
+    assert.deepEqual(moves, ["balancier-jambe", "sdt-jambes-tendues-kb", "contracte-relache-ischios", "pince-assise-dynamique", "releve-jambes-assis"], id);
+    for (const m of moves) assert.ok(ex(m), m);
+  }
+});
+
 test("mobilité et rounds de boxe : durée fixe", () => {
   const round = suggestTarget([W(2, "shadow-boxing", [[0, 180], [0, 180]])], ex("shadow-boxing"), { reps: 180, sets: 2 }, 0, NOW);
   assert.equal(round.reps, 180);

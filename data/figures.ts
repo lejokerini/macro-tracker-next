@@ -149,6 +149,10 @@ export const FIGURES: Record<string, Figure> = {
     F({ hip: [80, 86], t: 92, face: -1, an: { to: [74, 80] }, af: { to: [34, 108], b: 1 }, ln: { to: [90, 9], f: 200 }, lf: { to: [80, 5], f: 180 } }, "Genou à peine fléchi", kb([74, 80])),
     F({ hip: [92, 81], t: 166, face: -1, an: { to: [48, 40] }, af: { to: [9, 90], b: 1 }, ln: straight([92, 81], 10, -75), lf: { to: [80, 5], f: 180 } }, "Buste et jambe alignés", kb([48, 40]), arrow([84, 140], [60, 138], [44, 122])),
   ] },
+  "sdt-jambes-tendues-kb": { view: "side", frames: [
+    F({ ...stand, an: { to: [10, 80] } }, "Debout, genoux à peine pliés", kb([10, 80])),
+    F({ hip: [-20, 82], t: 14, an: { to: [20, 42] }, ln: { to: [0, 5] } }, "Hanches en arrière, dos plat", kb([20, 42]), arrow([-6, 122], [-40, 122])),
+  ] },
   "pont-fessier": { view: "side", mat: [-86, 60], frames: [
     F({ hip: [0, 12], t: 180, an: { to: [6, 5], b: 1 }, ln: { to: [40, 5] } }, "Pieds près des fesses"),
     F({ hip: [-2, 37], t: 212, h: -30, an: { to: [6, 5], b: 1 }, ln: { to: [40, 5] } }, "Épaules, hanches, genoux alignés", arrow([-4, 60], [-4, 84])),
@@ -243,6 +247,18 @@ export const FIGURES: Record<string, Figure> = {
     F({ hip: [16, 41], t: 92, an: { to: [32, 56] }, ln: { to: [38, 5] }, lf: { to: [-34, 9], f: 190 } }, "Bassin avancé, fesse serrée", arrow([-26, 66], [-2, 66])),
   ] },
   "etirement-ischios-espalier": { view: "side", wall: WALL, frames: [F({ hip: [88, 85], t: 122, face: -1, an: { to: [46, 88] }, ln: { to: [90, 5], f: 180 }, lf: { to: [14, 80], f: 100 } }, "Dos plat, bascule depuis les hanches")] },
+  "balancier-jambe": { view: "side", ladder: 6, frames: [
+    F({ ...stand, an: { to: [34, 104] }, af: { to: [-10, 80] }, ln: straight([0, 86], -122, -70), lf: { to: [0, 5] } }, "Derrière, sans cambrer"),
+    F({ ...stand, an: { to: [34, 104] }, af: { to: [-10, 80] }, ln: straight([0, 86], -14, 70), lf: { to: [0, 5] } }, "Devant, jambe tendue", arrow([34, 18], [72, 28], [94, 52])),
+  ] },
+  "contracte-relache-ischios": { view: "side", wall: WALL, frames: [
+    F({ hip: [88, 85], t: 106, face: -1, an: { to: [54, 92] }, ln: { to: [90, 5], f: 180 }, lf: { to: [14, 80], f: 100 } }, "Pousse le talon vers le bas, 5 s", arrow([28, 124], [28, 98])),
+    F({ hip: [88, 85], t: 130, face: -1, an: { to: [38, 86] }, ln: { to: [90, 5], f: 180 }, lf: { to: [14, 80], f: 100 } }, "Relâche et avance le buste, 5 s", arrow([88, 158], [66, 158], [48, 146])),
+  ] },
+  "pince-assise-dynamique": { view: "side", mat: [-40, 112], frames: [
+    F({ hip: [0, 12], t: 88, an: { to: [34, 22] }, ln: straight([0, 12], -3, 75) }, "Assis grand, jambes tendues"),
+    F({ hip: [0, 12], t: 44, an: { to: [74, 18] }, ln: straight([0, 12], -3, 75) }, "Poitrine vers les pieds, dos long", arrow([26, 92], [56, 84], [70, 62])),
+  ] },
   "etirement-dos-espalier": { view: "side", wall: WALL, frames: [F({ hip: [104, 84], t: 176, face: -1, an: { to: [9, 90] }, ln: { to: [106, 5], f: 180 } }, "Fesses en arrière, bras tendus", arrow([112, 122], [138, 122]))] },
   "etirement-pecs-espalier": { view: "front", wall: { x: -76, side: 1 }, frames: [F({ hip: [0, 86], t: 90, af: { to: [-67, 135], b: 1 }, an: { to: [32, 82] }, ln: { to: [13, 5] }, lf: { to: [-13, 5] } }, "Main à hauteur d'épaule, tourne à l'opposé", arrow([20, 178], [42, 172], [46, 156]))] },
 };
